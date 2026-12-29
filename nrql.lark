@@ -1,1204 +1,1207 @@
-// NRQL Grammar for Lark Parser
-
-// ----------------------------
-
-// This file contains the grammar for NRQL (New Relic Query Language) using Lark
-
-// syntax. It includes rules for parsing NRQL queries, clauses, and common
-
-// expressions used in NRQL.
-
+// lark-lint: parser=lalr, start=start|query_nrql|macro_expression|evaluable
 //
+// NRQL (New Relic Query Language) — Canonical GA Grammar for Lark (LALR(1))
+// =========================================================================
+// Contract C1 for the SoftButterfly / Dynova NRQL ecosystem:
+// - Strictly General Availability (GA) NRQL syntax (no Beta feature flags,
+// no undocumented internal directives RAW / NOCACHE / NR_FEATURES / NOOP).
+// - Dual CST/AST compatible:
+// * AST/LSP: propagate_positions=True, maybe_placeholders=False
+// * Formatter CST: keep_all_tokens=True, propagate_positions=True,
+// lexer_callbacks={"SINGLE_LINE_COMMENT": ..., "MULTI_LINE_COMMENT": ...}
+// - Entrypoints: start, query_nrql, macro_expression, evaluable.
+// - Hybrid function strategy: all GA functions + official documented aliases
+// are modeled explicitly (and partitioned as function_keyword), while
+// unknown_function_call accepts uncataloged identifiers/clause_soft_keywords
+// with zero LALR(1) conflicts.
+// - Precedence note: uses standard boolean precedence NOT > AND > OR.
+// - Wildcard note: '%' is exclusively for SQL-LIKE wildcard identifiers (modulo
+// uses the mod(a, b) function). Double-quoted strings are excluded (Beta
+// f-strings in NRDB); REGEX is strictly lowercase single-quoted r'...'.
 
-// This grammar is designed to be comprehensive and cover a wide range of NRQL
+// ===========================================================================
+// Entrypoints
+// ===========================================================================
 
-// features and functionalities.
+?start : query_nrql?
 
-//
+query_nrql : query_show
+           | query_delete
+           | query_select
 
-// The grammar is organized into sections for clarity, including parser rules
+evaluable : or_expression
 
-// and lexer rules, focusing on clarity and maintainability.
+macro_expression : paren_projections
+                 | macro_item (COMMA macro_item)*
+                 | OPEN_PAREN function_filter CLOSE_PAREN
 
-// ## Parser Rules
+macro_item : or_expression (AS macro_alias)?
 
-// The following rules define the structure of NRQL queries.
+macro_alias : label
+            | OPEN_PAREN bind_identifier_list CLOSE_PAREN
 
-// ### Start rule
+// ===========================================================================
+// Top-level Query Variants
+// ===========================================================================
 
-// The start rule defines the entry point for parsing NRQL queries.
+// SHOW EVENT TYPES / SHOW EVENTTYPES [SINCE ...] [UNTIL ...]
+query_show : clause_show clause_show_filter*
 
-?start: query_nrql?
+clause_show : SHOW (EVENTTYPES | EVENT TYPES)
 
-// ### General NRQL query rule
+clause_show_filter : clause_since
+                   | clause_until
 
-// The query_nrql rule matches a complete NRQL query.
+// DELETE [attrs] FROM events [filters]  |  FROM events DELETE [attrs] [filters]
+query_delete : DELETE delete_identifier_list? FROM event_type_list delete_filter*
+             | FROM event_type_list DELETE delete_identifier_list? delete_filter*
 
-?query_nrql: query_show_event_types
-    | query_delete
-    | query_from
-    | query_select
-    | query_with
+delete_identifier_list : any_identifier (COMMA any_identifier)*
 
-// ### NRQL queries variants
+delete_filter : clause_where
+              | clause_timezone
 
-// The following rules define specific types of NRQL queries.
+// SELECT ... [FROM ...]  |  FROM ... SELECT ...
+query_select : bindings_block? clause_select bindings_block? select_from_tail?
+             | bindings_block? clause_from clause_join? bindings_block? clause_select select_filters?
 
-// ##### Show event types query
+select_from_tail : clause_from clause_join? select_filters?
 
-// This rule matches the syntax for showing event types in NRQL.
+// Subquery used in JOIN / IN / atom
+subselect : OPEN_PAREN subselect_body CLOSE_PAREN
 
-// It follows the structure:
+subselect_body : clause_with* clause_select bindings_block? subselect_from_tail?
+               | clause_with* clause_from clause_join? bindings_block? clause_select select_filters?
 
-// SHOW EVENT TYPES
+subselect_from_tail : clause_from clause_join? select_filters?
 
-// [SINCE ...]
+virtual_event_type : OPEN_PAREN virtual_event_body CLOSE_PAREN
 
-// [UNTIL ...]
+virtual_event_body : bindings_block? clause_select bindings_block? virtual_from_tail?
+                   | bindings_block? clause_from clause_join? bindings_block? clause_select nested_filters?
 
-query_show_event_types: clause_show_event_types clause_since? clause_until?
+virtual_from_tail : clause_from clause_join? nested_filters?
 
-// ##### Delete query
+// ===========================================================================
+// Bindings Blocks (WITH / EXPAND)
+// ===========================================================================
 
-// This rule matches the syntax to remove specific data and attributes within
+bindings_block : binding_clause+
 
-// Pipeline Control.
+binding_clause : clause_with
+               | clause_expand
 
-// It follows the structure:
+clause_with : WITH variable_bind (COMMA variable_bind)*
 
-// DELETE [attribute [, attribute]]
+clause_expand : EXPAND expand_bind (COMMA expand_bind)*
 
-// FROM event_type
+expand_bind : or_expression (AS variable_bind_target)?
+            | OPEN_PAREN function_filter CLOSE_PAREN (AS variable_bind_target)?
 
-// [WHERE ...]
+variable_bind : or_expression (AS variable_bind_target)?
+              | OPEN_PAREN function_filter CLOSE_PAREN AS variable_bind_target
 
-query_delete: clause_delete clause_from clause_where?
+variable_bind_target : any_identifier
+                     | OPEN_PAREN bind_identifier_list CLOSE_PAREN
 
-// ##### From query
+bind_identifier_list : any_identifier (COMMA any_identifier)*
 
-// This rule matches the syntax for querying data from a specified event type.
+// ===========================================================================
+// Core Clauses
+// ===========================================================================
 
-// It follows the structure:
+clause_select : SELECT select_projections
 
-// FROM data_source
+select_projections : STAR                                                 -> select_wildcard
+                   | STAR COMMA (paren_projections | aliased_projections) -> select_wildcard_first
+                   | paren_projections COMMA STAR                         -> select_wildcard_last
+                   | paren_projections
+                   | aliased_projections_tail
 
-// [JOIN ... ON ... | WITH ... AS ... | WITH METRIC_FORMAT ...]
+paren_projections : OPEN_PAREN paren_projections_body CLOSE_PAREN
 
-// [other clauses]
+paren_projections_body : paren_projections
+                       | or_expression AS label (COMMA aliased_projections)?
+                       | or_expression COMMA aliased_projections
 
-// SELECT selected_expressions
+aliased_projections_tail : aliased_projection
+                         | aliased_projection COMMA STAR -> select_wildcard_last
+                         | aliased_projection COMMA aliased_projections_tail
 
-// [other clauses]
+aliased_projections : aliased_projection (COMMA aliased_projection)*
 
-query_from: clause_with? clause_from clause_others* clause_select clause_others*
+aliased_projection : or_expression (AS label)?
 
-// #### Select query
+clause_from : FROM from_source
 
-// This rule matches the syntax for selecting data from a specified event type.
+from_source : STAR                 -> from_wildcard
+            | virtual_event_type   -> from_subquery
+            | external_data_source -> from_external_source
+            | event_type_list      -> from_event_types
 
-// It follows the structure:
+external_data_source : function_call_expression
 
-// SELECT selected_expressions
+event_type_list : event_type (COMMA event_type)*
 
-// [other clauses]
+event_type : any_identifier
+           | substitution
 
-// FROM data_source
+clause_join : join_type? JOIN subselect ON or_expression
 
-// [JOIN ... ON ... | WITH ... AS ... | WITH METRIC_FORMAT ...]
+join_type : LEFT OUTER?  -> left_join
+          | RIGHT OUTER? -> right_join
+          | INNER        -> inner_join
+          | FULL OUTER?  -> full_join
 
-// [other clauses]
+select_filters : select_non_facet_seq
+               | select_after_facet
 
-query_select: clause_with? clause_select clause_others* clause_from clause_others*
+select_non_facet_seq : select_non_facet_filter
+                     | select_non_facet_seq select_non_facet_filter
+                     | select_after_facet select_non_order_non_facet_filter
+                     | select_after_facet clause_facet_or_table_order
 
-// ##### With query
+select_after_facet : clause_facet
+                   | select_non_facet_seq clause_facet
+                   | select_after_facet clause_facet
 
-// This rule matches the syntax for defining variables and expressions to be
+select_non_facet_filter : select_non_order_non_facet_filter
+                        | clause_order_by
 
-// used in subsequent queries.
+select_non_order_non_facet_filter : clause_where
+                                  | clause_since
+                                  | clause_until
+                                  | clause_compare_with
+                                  | clause_extrapolate
+                                  | clause_expand
+                                  | clause_timeseries
+                                  | clause_predict
+                                  | clause_limit
+                                  | clause_offset
+                                  | clause_with_or_modifier
 
-query_with: clause_with clause_select
+nested_filters : nested_non_facet_seq
+               | nested_after_facet
 
-// #### "Other Clauses" referenced in From and Select queries
+nested_non_facet_seq : nested_non_facet_filter
+                     | nested_non_facet_seq nested_non_facet_filter
+                     | nested_after_facet nested_non_order_non_facet_filter
+                     | nested_after_facet clause_facet_or_table_order
 
-// Other clauses can be included in NRQL queries to further refine and
+nested_after_facet : clause_facet
+                   | nested_non_facet_seq clause_facet
+                   | nested_after_facet clause_facet
 
-// manipulate the data being queried.
+nested_non_facet_filter : nested_non_order_non_facet_filter
+                        | clause_order_by
 
-//
+nested_non_order_non_facet_filter : clause_where
+                                  | clause_expand
+                                  | clause_timeseries
+                                  | clause_predict
+                                  | clause_limit
+                                  | clause_offset
+                                  | clause_with_or_metric
 
-// No specific order for these clauses are enforced at grammar level, they can
+clause_facet_or_table_order : ORDER BY function_call_expression      -> facet_order_by
+                            | ORDER BY order_by_target (ASC | DESC)? -> clause_order_by
 
-// be used in any combination before, between or after the FROM and SELECT
+clause_with_or_modifier : WITH TIMEZONE string                       -> select_timezone
+                        | WITH METRIC_FORMAT (string | substitution) -> select_metric_format
+                        | WITH variable_bind (COMMA variable_bind)*  -> select_with
 
-// clauses. Specific ordering rules should be enforced at a later stage if
+clause_with_or_metric : WITH METRIC_FORMAT (string | substitution) -> nested_metric_format
+                      | WITH variable_bind (COMMA variable_bind)*  -> nested_with
 
-// needed.
+clause_where : WHERE or_expression
 
-?clause_others: clause_join
-    | clause_with
-    | clause_metric_format
-    | clause_where
-    | clause_facet
-    | clause_order_by
-    | clause_since
-    | clause_until
-    | clause_timezone
-    | clause_timeseries
-    | clause_slide_by
-    | clause_predict
-    | clause_compare_with
-    | clause_limit
-    | clause_offset
-    | clause_extrapolate
+clause_since : (SINCE | BEGIN | BEGINTIME) time_expression
 
-// ### NRQL clauses
+clause_until : (UNTIL | END | ENDTIME) time_expression
 
-// NRQL clauses are used to filter and specify conditions for the data being
+clause_compare_with : COMPARE WITH duration AGO
 
-// queried.
+clause_extrapolate : EXTRAPOLATE
 
-// ### SHOW EVENT TYPES Clause
+clause_timezone : WITH TIMEZONE string
 
-// SHOW EVENT TYPES ...
+clause_limit : LIMIT limit_value
 
-clause_show_event_types: SHOW EVENT TYPES
+limit_value : MAX          -> limit_max
+            | UNSIGNED_INT -> limit_int
+            | substitution -> limit_substitution
 
-// ### DELETE Clause
+clause_offset : OFFSET UNSIGNED_INT
 
-// DELETE ...
+clause_order_by : ORDER BY order_by_target (ASC | DESC)?
 
-clause_delete: DELETE attribute_list?
+order_by_target : compound_identifier
+                | label
+                | substitution
 
-// ### FROM Clause
+clause_facet : FACET facet_list
 
-// FROM ...
+facet_list : facet_value (COMMA facet_value)*
 
-clause_from: FROM body_clause_from
+facet_value : OPEN_PAREN or_expression COMMA or_expression (COMMA or_expression)* CLOSE_PAREN (AS label (IN facet_in_value)?)? -> facet_tuple
+            | or_expression (AS label (IN facet_in_value)?)?
 
-body_clause_from: data_source_list
-    | LOOKUP OPEN_PAREN attribute CLOSE_PAREN -> function_call_lookup
-    | OPEN_PAREN query_reduced_nrql CLOSE_PAREN -> subquery
+facet_in_value : OPEN_PAREN value_list CLOSE_PAREN -> facet_in_set
+               | substitution                      -> facet_in_substitution
 
-?data_source_list: data_source (COMMA data_source)*
+clause_timeseries : TIMESERIES timeseries_arg? clause_slide_by?
 
-?data_source: event_type
-    | template_variable
+timeseries_arg : MAX          -> timeseries_max
+               | AUTO         -> timeseries_auto
+               | UNSIGNED_INT -> timeseries_buckets
+               | duration     -> timeseries_duration
 
-// ### Select clause
+clause_slide_by : SLIDE BY slide_by_arg
 
-// SELECT ...
+slide_by_arg : MAX          -> slide_by_max
+             | AUTO         -> slide_by_auto
+             | UNSIGNED_INT -> slide_by_buckets
+             | duration     -> slide_by_duration
 
-clause_select: SELECT selected_expression_list
+clause_predict : PREDICT predict_model? predict_by? predict_using?
 
-?selected_expression_list: selected_expression (COMMA selected_expression)*
+predict_model : special_function_call
+              | categorized_function_call
+              | AUTO
 
-?selected_expression: variable_definition
-    | STAR -> wildcard
-    | OPEN_PAREN selected_expression_list CLOSE_PAREN
+predict_by : BY (duration | AUTO)
 
-// #### JOIN clause
+predict_using : USING (duration | AUTO)
 
-// [INNER | LEFT] JOIN ... ON ...
+// ===========================================================================
+// Time Expressions & Durations
+// ===========================================================================
 
-?clause_join: (INNER | LEFT)? JOIN OPEN_PAREN query_reduced_nrql CLOSE_PAREN ON condition_expression
+time_expression : duration AGO                         -> time_duration_ago
+                | relative_day (AT string)?            -> time_relative_day
+                | (LAST | THIS) time_unit (AT string)? -> time_relative_period
+                | (NOW | BACKTICK_NOW)                 -> time_now
+                | UNSIGNED_INT                         -> time_epoch
+                | string                               -> time_string
+                | substitution                         -> time_substitution
 
-?query_reduced_nrql: clause_from reduced_complementary_queries* clause_select reduced_complementary_queries*
-    | clause_select reduced_complementary_queries* clause_from reduced_complementary_queries*
+duration : UNSIGNED_INT? time_unit
 
-?reduced_complementary_queries: clause_where
-    | clause_facet
-    | clause_limit
-    | clause_offset
-    | clause_order_by
-    | clause_since
-    | clause_until
-    | clause_with
+relative_day : TODAY
+             | BACKTICK_TODAY
+             | YESTERDAY
+             | BACKTICK_YESTERDAY
+             | MONDAY
+             | TUESDAY
+             | WEDNESDAY
+             | THURSDAY
+             | FRIDAY
+             | SATURDAY
+             | SUNDAY
 
-// #### With clause
+time_unit : MILLISECOND
+          | MILLISECONDS
+          | SECOND
+          | SECONDS
+          | MINUTE
+          | MINUTES
+          | HOUR
+          | HOURS
+          | DAY
+          | DAYS
+          | WEEK
+          | WEEKS
+          | MONTH
+          | MONTHS
+          | QUARTER
+          | QUARTERS
+          | YEAR
+          | YEARS
 
-// WITH ... AS ...
+// ===========================================================================
+// Expressions & Precedence (NOT > AND > OR; non-chaining comparisons)
+// ===========================================================================
 
-clause_with: WITH variable_definition_list
+?or_expression : and_expression
+               | or_expression OR and_expression -> logical_or
 
-?variable_definition_list: variable_definition (COMMA variable_definition)*
+?and_expression : not_expression
+                | and_expression AND not_expression -> logical_and
 
-?variable_definition: variable_value (AS (variable_name | (OPEN_PAREN variable_name_list CLOSE_PAREN)))?
+?not_expression : comparison_expression
+                | NOT not_expression -> logical_not
 
-?variable_value: condition_expression
-    | clause_cases
-    | OPEN_PAREN variable_value CLOSE_PAREN
+?comparison_expression : arithmetic_expression
+                       | arithmetic_expression comparison_op arithmetic_expression       -> binary_comparison
+                       | arithmetic_expression IS NOT? NULL                              -> is_null
+                       | arithmetic_expression IS NOT? boolean_literal                   -> is_boolean
+                       | arithmetic_expression NOT? IN OPEN_PAREN value_list CLOSE_PAREN -> in_set
+                       | arithmetic_expression NOT? IN subselect                         -> in_subquery
+                       | arithmetic_expression NOT? IN substitution                      -> in_substitution
+                       | arithmetic_expression NOT? IN any_identifier                    -> in_identifier
+                       | arithmetic_expression NOT? LIKE like_rhs                        -> like_expression
+                       | arithmetic_expression NOT? RLIKE rlike_rhs                      -> rlike_expression
 
-?variable_name_list: variable_name (COMMA variable_name)*
+comparison_op : EQUAL
+              | NOT_EQUAL
+              | GREATER
+              | GREATER_EQUAL
+              | LESS
+              | LESS_EQUAL
 
-?variable_name: string
-    | attribute
+like_rhs : string
+         | substitution
 
-// #### Where clause
+rlike_rhs : string
+          | REGEX
+          | substitution
 
-// WHERE condition_expression
+?arithmetic_expression : product
+                       | arithmetic_expression PLUS product  -> addition
+                       | arithmetic_expression MINUS product -> subtraction
 
-clause_where: WHERE condition_expression
+?product : unary_expression
+         | product STAR unary_expression  -> multiplication
+         | product SLASH unary_expression -> division
+
+?unary_expression : postfix_expression
+                  | PLUS unary_expression  -> unary_plus
+                  | MINUS unary_expression -> unary_minus
+
+?postfix_expression : atom
+                    | postfix_expression OPEN_BRACKET or_expression CLOSE_BRACKET -> index_access
+
+?atom : numeric_literal
+      | string
+      | REGEX                                -> regex_literal
+      | boolean_literal
+      | NULL                                 -> null_literal
+      | wildcard_identifier
+      | function_call_expression
+      | substitution
+      | compound_identifier
+      | identifier
+      | array_literal
+      | map_literal
+      | subselect
+      | OPEN_PAREN or_expression CLOSE_PAREN -> parenthesized_expression
+
+// ===========================================================================
+// Sets, Tuples, and GA Literals
+// ===========================================================================
+
+value_list : (value_item (COMMA value_item)*)?
+
+value_item : OPEN_PAREN CLOSE_PAREN                                -> tuple_empty
+           | OPEN_PAREN or_expression COMMA value_list CLOSE_PAREN -> tuple_value
+           | or_expression
+
+literal : map_literal
+        | array_literal
+        | signed_numeric_literal
+        | string
+        | boolean_literal
+        | NULL -> null_literal
+
+signed_numeric_literal : (PLUS | MINUS)? numeric_literal
+
+array_literal : OPEN_BRACKET (literal (COMMA literal)*)? CLOSE_BRACKET
+
+map_literal : OPEN_BRACE (map_entry (COMMA map_entry)*)? CLOSE_BRACE
+
+map_entry : map_key COLON literal
+
+map_key : compound_identifier
+        | identifier
+        | string
+
+numeric_literal : UNSIGNED_INT -> integer_literal
+                | FLOAT        -> float_literal
+                | DOT_INT      -> dot_float_literal
+
+boolean_literal : TRUE  -> bool_true
+                | FALSE -> bool_false
+
+string : STRING
+
+// ===========================================================================
+// Identifiers & Substitutions
+// ===========================================================================
+
+any_identifier : compound_identifier
+               | identifier
+
+compound_identifier : identifier (DOT identifier | DOT STAR | DOT_INT)+
+
+identifier : IDENTIFIER
+           | BACKTICK_IDENTIFIER
+           | function_keyword
+           | clause_soft_keyword
+
+wildcard_identifier : PERCENT UNDERSCORE* (wildcard_part (PERCENT UNDERSCORE* wildcard_part)* PERCENT?)?
+                    | identifier (PERCENT UNDERSCORE* wildcard_part)+ PERCENT?
+                    | identifier PERCENT UNDERSCORE*
+
+wildcard_part : IDENTIFIER
+              | BACKTICK_IDENTIFIER
+              | function_keyword
+              | wildcard_soft_keyword
+
+wildcard_soft_keyword : AUTO
+                      | EVENT
+                      | EVENTTYPES
+                      | LAST
+                      | METRIC_FORMAT
+                      | NOW
+                      | SHOW
+                      | SLIDE
+                      | THIS
+                      | TIMEZONE
+                      | TODAY
+                      | TYPES
+                      | USING
+                      | YESTERDAY
+                      | MONDAY
+                      | TUESDAY
+                      | WEDNESDAY
+                      | THURSDAY
+                      | FRIDAY
+                      | SATURDAY
+                      | SUNDAY
+                      | MILLISECOND
+                      | MILLISECONDS
+                      | SECOND
+                      | SECONDS
+                      | MINUTE
+                      | MINUTES
+                      | HOUR
+                      | HOURS
+                      | DAY
+                      | DAYS
+                      | WEEK
+                      | WEEKS
+                      | MONTH
+                      | MONTHS
+                      | QUARTER
+                      | QUARTERS
+                      | YEAR
+                      | YEARS
+
+label : identifier
+      | string
+
+substitution : template_variable
+             | macro_call
+             | macro_param
+
+template_variable : TEMPLATE_OPEN any_identifier TEMPLATE_CLOSE
+
+macro_call : DOLLAR identifier (OPEN_PAREN positional_args CLOSE_PAREN)?
+
+macro_param : DOLLAR UNSIGNED_INT
+
+// ===========================================================================
+// Function Calls (Hybrid GA + unknown_function_call, 0 LALR(1) conflicts)
+// ===========================================================================
+
+function_call_expression : special_function_call
+                         | categorized_function_call
+                         | unknown_function_call
+
+// Functions with dedicated AST nodes (special syntax / kwargs / aliases)
+special_function_call : APDEX OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_apdex
+                      | CARDINALITY OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_cardinality
+                      | CASES OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_cases
+                      | DIMENSIONS OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_dimensions
+                      | FILTER OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_filter
+                      | FUNNEL OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_funnel
+                      | HISTOGRAM OPEN_PAREN function_args? CLOSE_PAREN     -> function_call_histogram
+                      | HOLTWINTERS OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_holtwinters
+                      | LATESTRATE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_latestrate
+                      | LOOKUP OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_lookup
+                      | PERCENTAGE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_percentage
+                      | PERCENTILE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_percentile
+                      | PREDICTLINEAR OPEN_PAREN function_args? CLOSE_PAREN -> function_call_predict_linear
+                      | RATE OPEN_PAREN function_args? CLOSE_PAREN          -> function_call_rate
+                      | TODATETIME OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_to_datetime
+                      | TOTIMESTAMP OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_to_timestamp
+                      | FROMDATETIME OPEN_PAREN function_args? CLOSE_PAREN  -> function_call_from_datetime
+                      | FROMTIMESTAMP OPEN_PAREN function_args? CLOSE_PAREN -> function_call_from_timestamp
+                      | REGEXCAPTURE OPEN_PAREN function_args? CLOSE_PAREN  -> function_call_regex_capture
+                      | ANCHORPARSE OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_anchor_parse
+                      | JSONPARSE OPEN_PAREN function_args? CLOSE_PAREN     -> function_call_json_parse
+                      | IRATE OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_irate
+                      | DERIV OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_deriv
+                      | IDELTA OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_idelta
+
+categorized_function_call : aggregating_function_name OPEN_PAREN function_args? CLOSE_PAREN -> function_call_aggregation
+                          | string_function_name OPEN_PAREN function_args? CLOSE_PAREN      -> function_call_string
+                          | collection_function_name OPEN_PAREN function_args? CLOSE_PAREN  -> function_call_collection
+                          | time_function_name OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_time
+                          | math_function_name OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_math
+                          | cast_function_name OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_cast
+                          | utility_function_name OPEN_PAREN function_args? CLOSE_PAREN     -> function_call_utility
+
+unknown_function_call : unknown_function_name OPEN_PAREN function_args? CLOSE_PAREN
+
+unknown_function_name : IDENTIFIER
+                      | BACKTICK_IDENTIFIER
+                      | clause_soft_keyword
+
+function_args : STAR -> function_args_wildcard
+              | function_arg (COMMA function_arg)*
+
+function_arg : duration_strict
+             | function_filter
+             | keyword_arg
+             | or_expression (AS label)?
+
+duration_strict : UNSIGNED_INT time_unit
+
+function_filter : WHERE or_expression (AS label)?
+
+keyword_arg : identifier COLON keyword_arg_value
+
+keyword_arg_value : duration_strict
+                  | or_expression
+                  | OPEN_BRACE string (COMMA string)* CLOSE_BRACE -> kwarg_string_set
+
+positional_args : positional_arg (COMMA positional_arg)*
+
+positional_arg : duration_strict
+               | function_filter
+               | or_expression (AS label)?
+
+// Disjoint soft-keyword partition: function_keyword vs clause_soft_keyword
+function_keyword : special_function_name
+                 | aggregating_function_name
+                 | string_function_name
+                 | collection_function_name
+                 | time_function_name
+                 | math_function_name
+                 | cast_function_name
+                 | utility_function_name
+
+special_function_name : APDEX
+                      | CARDINALITY
+                      | CASES
+                      | DIMENSIONS
+                      | FILTER
+                      | FUNNEL
+                      | HISTOGRAM
+                      | HOLTWINTERS
+                      | LATESTRATE
+                      | LOOKUP
+                      | PERCENTAGE
+                      | PERCENTILE
+                      | PREDICTLINEAR
+                      | RATE
+                      | TODATETIME
+                      | TOTIMESTAMP
+                      | FROMDATETIME
+                      | FROMTIMESTAMP
+                      | REGEXCAPTURE
+                      | ANCHORPARSE
+                      | JSONPARSE
+                      | IRATE
+                      | DERIV
+                      | IDELTA
+
+aggregating_function_name : AGGREGATIONENDTIME
+                          | AVERAGE
+                          | BUCKETPERCENTILE
+                          | BYTECOUNTESTIMATE
+                          | CDFPERCENTAGE
+                          | COUNT
+                          | DERIVATIVE
+                          | EARLIEST
+                          | GETCDFCOUNT
+                          | HISTOGRAMPERCENTILE
+                          | KEYSET
+                          | LATEST
+                          | MAX
+                          | MEDIAN
+                          | MIN
+                          | STDDEV
+                          | STDVAR
+                          | SUM
+                          | UNIQUECOUNT
+                          | UNIQUES
+
+string_function_name : APARSE
+                     | BLOB
+                     | CAPTURE
+                     | CONCAT
+                     | CONTAINS
+                     | DECODE
+                     | ENCODE
+                     | INDEXOF
+                     | JPARSE
+                     | LENGTH
+                     | LOWER
+                     | POSITION
+                     | REPLACE
+                     | SPLIT
+                     | SUBSTRING
+                     | TRIM
+                     | UPPER
+
+collection_function_name : BUCKETS
+                         | GETFIELD
+                         | MAPKEYS
+                         | MAPVALUES
+
+time_function_name : DATEOF
+                   | DAYOFMONTHOF
+                   | DAYSINMONTHOF
+                   | HOUROF
+                   | MINUTEOF
+                   | MONTHOF
+                   | QUARTEROF
+                   | WEEKDAYOF
+                   | WEEKOF
+                   | YEAROF
+
+math_function_name : ABS
+                   | CEIL
+                   | CLAMP_MAX
+                   | CLAMP_MIN
+                   | EXP
+                   | FLOOR
+                   | LN
+                   | LOG
+                   | LOG10
+                   | LOG2
+                   | MOD
+                   | POW
+                   | ROUND
+                   | SQRT
+
+cast_function_name : BOOLEAN
+                   | NUMERIC
+                   | STRING_FN
+                   | TUPLE
+
+utility_function_name : ACCOUNTID
+                      | ALLCOLUMNSEARCH
+                      | CIDRADDRESS
+                      | CONVERT
+                      | EVENTTYPE
+                      | IF
+
+// Non-function non-reserved keywords (strictly disjoint from function_keyword)
+clause_soft_keyword : AUTO
+                    | EVENT
+                    | EVENTTYPES
+                    | EXPAND
+                    | LAST
+                    | METRIC_FORMAT
+                    | NOW
+                    | ORDER
+                    | PREDICT
+                    | SHOW
+                    | SLIDE
+                    | THIS
+                    | TIMEZONE
+                    | TODAY
+                    | TYPES
+                    | USING
+                    | YESTERDAY
+                    | MONDAY
+                    | TUESDAY
+                    | WEDNESDAY
+                    | THURSDAY
+                    | FRIDAY
+                    | SATURDAY
+                    | SUNDAY
+                    | MILLISECOND
+                    | MILLISECONDS
+                    | SECOND
+                    | SECONDS
+                    | MINUTE
+                    | MINUTES
+                    | HOUR
+                    | HOURS
+                    | DAY
+                    | DAYS
+                    | WEEK
+                    | WEEKS
+                    | MONTH
+                    | MONTHS
+                    | QUARTER
+                    | QUARTERS
+                    | YEAR
+                    | YEARS
+
+// ===========================================================================
+// Lexer Rules — Punctuation & Operators (explicit names for CST preservation)
+// ===========================================================================
+
+OPEN_PAREN : "("
+
+CLOSE_PAREN : ")"
+
+OPEN_BRACKET : "["
+
+CLOSE_BRACKET : "]"
+
+TEMPLATE_OPEN : "{{"
+
+TEMPLATE_CLOSE : "}}"
+
+OPEN_BRACE : "{"
+
+CLOSE_BRACE : "}"
+
+DOT : "."
+
+COMMA : ","
+
+COLON : ":"
+
+DOLLAR : "$"
+
+STAR : "*"
+
+SLASH : "/"
+
+PERCENT : "%"
+
+PLUS : "+"
+
+MINUS : "-"
+
+NOT_EQUAL : "!="
+
+EQUAL : "="
+
+GREATER_EQUAL : ">="
+
+GREATER : ">"
+
+LESS_EQUAL : "<="
+
+LESS : "<"
+
+// ===========================================================================
+// Lexer Rules — Reserved Keywords (case-insensitive)
+// ===========================================================================
+
+AGO : "AGO"i
+
+AND : "AND"i
+
+AS : "AS"i
+
+ASC : "ASC"i
+
+AT : "AT"i
+
+BEGIN : "BEGIN"i
+
+BEGINTIME : "BEGINTIME"i
 
-// #### Facet clause
+BY : "BY"i
 
-// FACET ...
+COMPARE : "COMPARE"i
 
-clause_facet: FACET facet_expression_list
+DELETE : "DELETE"i
 
-// #### Order-by clause
+DESC : "DESC"i
 
-// ORDER BY ... [ASC | DESC]
+END : "END"i
 
-clause_order_by: ORDER BY order_expression (ASC | DESC)?
+ENDTIME : "ENDTIME"i
 
-// #### Since clause
+EXTRAPOLATE : "EXTRAPOLATE"i
 
-// SINCE time_expression
+FACET : "FACET"i
 
-clause_since: SINCE time_expression
+FALSE : "FALSE"i
 
-// #### Until clause
+FROM : "FROM"i
 
-// UNTIL time_expression
+FULL : "FULL"i
 
-clause_until: UNTIL (time_expression | NOW)
+IN : "IN"i
 
-// #### timezone clause
+INNER : "INNER"i
 
-// WITH TIMEZONE timezone_expression
+IS : "IS"i
 
-clause_timezone: WITH TIMEZONE timezone_expression
+JOIN : "JOIN"i
 
-// Compare-with clause
+LEFT : "LEFT"i
 
-// COMPARE WITH [time_measure AGO]
+LIKE : "LIKE"i
 
-clause_compare_with: COMPARE WITH time_measure AGO
+LIMIT : "LIMIT"i
 
-// #### Timeseries clause
+NOT : "NOT"i
 
-// TIMESERIES [time_measure | MAX | AUTO] [SLIDE BY ...] [EXTRAPOLATE] [PREDICT ...]
+NULL : "NULL"i
 
-clause_timeseries: TIMESERIES (time_measure | time_unit | MAX | AUTO)?
+OFFSET : "OFFSET"i
 
-// #### Slide-by clause
+ON : "ON"i
 
-// SLIDE BY time_expression
+OR : "OR"i
 
-clause_slide_by: SLIDE BY (time_measure | time_unit | MAX | AUTO)
+OUTER : "OUTER"i
 
-// #### Predict clause
+RIGHT : "RIGHT"i
 
-// PREDICT [holtwinters] [BY ...] [USING ...]
+RLIKE : "RLIKE"i
 
-clause_predict: PREDICT (function_call_holtwinters)? (BY time_measure)? (USING time_measure)?
+SELECT : "SELECT"i
 
-// #### Limit clause
+SINCE : "SINCE"i
 
-// LIMIT INT
+TIMESERIES : "TIMESERIES"i
 
-clause_limit: LIMIT (INT | MAX)
+TRUE : "TRUE"i
 
-// #### Offset clause
+UNTIL : "UNTIL"i
 
-// OFFSET INT
+WHERE : "WHERE"i
 
-clause_offset: OFFSET INT
+WITH : "WITH"i
 
-// #### Metric format clause
+// ===========================================================================
+// Lexer Rules — Non-reserved Clause Keywords (case-insensitive)
+// ===========================================================================
 
-// METRIC FORMAT ...
+AUTO : "AUTO"i
 
-clause_metric_format: WITH METRIC_FORMAT string
+EVENT : "EVENT"i
 
-// #### Extrapolate clause
+EVENTTYPES : "EVENTTYPES"i
 
-// EXTRAPOLATE
+EXPAND : "EXPAND"i
 
-clause_extrapolate: EXTRAPOLATE
+LAST : "LAST"i
 
-// ### NRQL expressions
+METRIC_FORMAT : "METRIC_FORMAT"i
 
-// NRQL expressions are used to define conditions and operations on the data
+NOW : "NOW"i
 
-// being queried.
+ORDER : "ORDER"i
 
-// #### Time expressions
+PREDICT : "PREDICT"i
 
-// Time expressions can include relative time measures, day references, and
+SHOW : "SHOW"i
 
-// specific datetime references.
+SLIDE : "SLIDE"i
 
-time_expression: time_measure AGO?
-    | time_unit AGO?
-    | day_reference at_time_reference?
-    | this_period_reference
-    | last_period_reference
-    | datetime_reference
+THIS : "THIS"i
 
-time_measure: INT time_unit?
+TIMEZONE : "TIMEZONE"i
 
-time_unit: MILLISECOND
-    | MILLISECONDS
-    | SECOND
-    | SECONDS
-    | MINUTE
-    | MINUTES
-    | HOUR
-    | HOURS
-    | DAY
-    | DAYS
-    | WEEK
-    | WEEKS
-    | MONTH
-    | MONTHS
-    | QUARTER
-    | QUARTERS
-    | YEAR
-    | YEARS
+TODAY : "TODAY"i
 
-day_reference: TODAY
-    | YESTERDAY
-    | MONDAY
-    | TUESDAY
-    | WEDNESDAY
-    | THURSDAY
-    | FRIDAY
-    | SATURDAY
-    | SUNDAY
+TYPES : "TYPES"i
 
-at_time_reference: AT short_time_reference
+USING : "USING"i
 
-short_time_reference: SINGLE_QUOTED_STRING
+YESTERDAY : "YESTERDAY"i
 
-this_period_reference: THIS period_unit_reference
+MONDAY : "MONDAY"i
 
-last_period_reference: LAST period_unit_reference
+TUESDAY : "TUESDAY"i
 
-period_unit_reference: HOUR
-    | WEEK
-    | MONTH
-    | QUARTER
-    | YEAR
+WEDNESDAY : "WEDNESDAY"i
 
-time_reference: SINGLE_QUOTED_STRING
+THURSDAY : "THURSDAY"i
 
-date_reference: SINGLE_QUOTED_STRING
+FRIDAY : "FRIDAY"i
 
-datetime_reference: SINGLE_QUOTED_STRING
+SATURDAY : "SATURDAY"i
 
-timezone_expression: SINGLE_QUOTED_STRING
+SUNDAY : "SUNDAY"i
 
-// #### Facet expressions
+MILLISECOND : "millisecond"i
 
-// Facet expressions are used to group data in NRQL queries.
+MILLISECONDS : "milliseconds"i
 
-facet_expression_list: facet_expression (COMMA facet_expression)* (OR arithmetic_expression)? (AS case_name)?
+SECOND : "second"i
 
-?facet_expression: condition_expression (AS case_name)?
-    | clause_cases
+SECONDS : "seconds"i
 
-// | attribute (AS case_name)?
+MINUTE : "minute"i
 
-// | function_call_expression (AS case_name)?
+MINUTES : "minutes"i
 
-clause_cases: CASES case_expression_list (AS case_name)? (OR arithmetic_expression)? (AS case_name)?
+HOUR : "hour"i
 
-?case_expression_list: OPEN_PAREN case_expression (COMMA case_expression)* CLOSE_PAREN
+HOURS : "hours"i
 
-case_expression: clause_where (AS case_name)?
-    | condition_expression (AS case_name)?
+DAY : "day"i
 
-case_name: string
-    | attribute
+DAYS : "days"i
 
-// #### Order expressions
+WEEK : "week"i
 
-// Order expressions are used to specify the order of results in NRQL queries.
+WEEKS : "weeks"i
 
-order_expression: attribute_list
-    | literal_list
-    | function_call_expression
+MONTH : "month"i
 
-// #### Filter expressions
+MONTHS : "months"i
 
-// Filter expressions are used to specify conditions for filtering data in NRQL queries.
+QUARTER : "quarter"i
 
-?condition_expression: (NOT? or_expression)+
+QUARTERS : "quarters"i
 
-?or_expression: and_expression (OR and_expression)*
+YEAR : "year"i
 
-?and_expression: comparison_expression (AND comparison_expression)*
+YEARS : "years"i
 
-?comparison_expression: arithmetic_expression (comparison_operator arithmetic_expression)*
-    | arithmetic_expression NOT? IN OPEN_PAREN (literal_list | query_reduced_nrql | template_variable)? CLOSE_PAREN -> in_list
-    | arithmetic_expression IS NOT? NULL -> is_not_null
-    | arithmetic_expression IS NOT? (TRUE | FALSE) -> is_not_boolean
-    | arithmetic_expression NOT? (LIKE | RLIKE) string -> like_expression
-    | OPEN_PAREN comparison_expression CLOSE_PAREN
+// ===========================================================================
+// Lexer Rules — GA Function Keywords & Official Aliases (case-insensitive)
+// ===========================================================================
 
-?arithmetic_expression: product
-    | arithmetic_expression PLUS product -> addition
-    | arithmetic_expression MINUS product -> subtraction
+// Special / kwarg / clause-overlapping functions
+APDEX : "apdex"i
 
-?product: atom
-    | product STAR atom -> multiplication
-    | product SLASH atom -> division
+CARDINALITY : "cardinality"i
 
-?atom: literal
-    | attribute
-    | template_variable
-    | function_call_expression
-    | OPEN_PAREN query_reduced_nrql CLOSE_PAREN
-    | OPEN_PAREN arithmetic_expression CLOSE_PAREN
-    | OPEN_PAREN condition_expression CLOSE_PAREN
+CASES : "cases"i
 
-?access_item: OPEN_BRACKET (attribute | string | number) CLOSE_BRACKET
+DIMENSIONS : "dimensions"i
 
-function_call_expression: function_name OPEN_PAREN function_arguments_list? CLOSE_PAREN access_item*
+FILTER : "filter"i
 
-function_arguments_list: function_argument (COMMA function_argument)*
+FUNNEL : "funnel"i
 
-?function_argument: STAR -> wildcard
-    | time_measure
-    | clause_where (AS case_name)?
-    | clause_cases
-    | condition_expression (AS case_name)?
-    | attribute COLON condition_expression -> named_argument
+HISTOGRAM : "histogram"i
 
-function_call_holtwinters: HOLTWINTERS OPEN_PAREN parameter_list_holtwinters CLOSE_PAREN
+HOLTWINTERS : "holtWinters"i
 
-parameter_list_holtwinters: parameter_holtwinters (COMMA parameter_holtwinters)*
+LATESTRATE : "latestrate"i
 
-parameter_holtwinters: /seasonality/i COLON (time_measure | AUTO | NONE)
-    | /alpha/i COLON number
-    | /beta/i COLON number
-    | /gamma/i COLON number
-    | /phi/i COLON number
+LOOKUP : "lookup"i
 
-function_name: aggregating_function_name
-    | non_aggregating_function_name
-    | time_manipulation_function_name
-    | mathematical_function_name
-    | casting_function_name
+PERCENTAGE : "percentage"i
 
-aggregating_function_name: AGGREGATIONENDTIME
-    | APDEX
-    | AVERAGE
-    | BUCKETPERCENTILE
-    | CARDINALITY
-    | CDFPERCENTAGE
-    | COUNT
-    | DERIVATIVE
-    | EARLIEST
-    | FILTER
-    | FUNNEL
-    | HISTOGRAM
-    | HISTOGRAMPERCENTILE
-    | KEYSET
-    | LATEST
-    | LATESTRATE
-    | MAX
-    | MEDIAN
-    | MIN
-    | PERCENTAGE
-    | PERCENTILE
-    | PREDICTLINEAR
-    | RATE
-    | STDVAR
-    | SUM
-    | UNIQUECOUNT
-    | UNIQUES
+PERCENTILE : "percentile"i
 
-non_aggregating_function_name: ACCOUNTID
-    | ALLCOLUMNSEARCH
-    | APARSE
-    | BLOB
-    | BUCKETS
-    | BYTECOUNTESTIMATE
-    | CAPTURE
-    | CIDRADDRESS
-    | CONCAT
-    | CONTAINS
-    | CONVERT
-    | DECODE
-    | DIMENSIONS
-    | ENCODE
-    | EVENTTYPE
-    | GETCDFCOUNT
-    | GETFIELD
-    | IF
-    | INDEXOF
-    | JPARSE
-    | LENGTH
-    | LOOKUP
-    | LOWER
-    | MAPKEYS
-    | MAPVALUES
-    | MOD
-    | POSITION
-    | ROUND
-    | STDDEV
-    | SUBSTRING
-    | TODATETIME
-    | TOTIMESTAMP
-    | UPPER
+PREDICTLINEAR : "predictLinear"i
 
-time_manipulation_function_name: DATEOF
-    | DAYOFMONTHOF
-    | DAYSINMONTHOF
-    | HOUROF
-    | MINUTEOF
-    | MONTHOF
-    | QUARTEROF
-    | WEEKDAYOF
-    | WEEKOF
-    | YEAROF
+RATE : "rate"i
 
-mathematical_function_name: ABS
-    | CEIL
-    | CLAMP_MAX
-    | CLAMP_MIN
-    | EXP
-    | FLOOR
-    | LN
-    | LOG
-    | LOG10
-    | LOG2
-    | POW
-    | SQRT
+TODATETIME : "toDatetime"i
 
-casting_function_name: BOOLEAN
-    | NUMERIC
-    | STRING
-    | TUPLE
+TOTIMESTAMP : "toTimestamp"i
 
-arithmetic_operator: PLUS
-    | MINUS
-    | STAR
-    | SLASH
+// Official documented aliases
+FROMDATETIME : "fromDateTime"i
 
-?comparison_operator: EQUAL
-    | NOT_EQUAL
-    | GREATER
-    | GREATER_EQUAL
-    | LESS
-    | LESS_EQUAL
-    | NOT? (IN | LIKE | RLIKE)
-    | IS NOT?
+FROMTIMESTAMP : "fromTimestamp"i
 
-// #### Identifier expressions
+REGEXCAPTURE : "regexCapture"i
 
-// Identifier expressions are used to refer to attributes, event types, and
+ANCHORPARSE : "anchorParse"i
 
-// other elements in NRQL queries.
+JSONPARSE : "jsonParse"i
 
-?event_type_list: event_type (COMMA event_type)*
+IRATE : "irate"i
 
-event_type: EVENT_TYPE
+DERIV : "deriv"i
 
-?attribute_list: attribute (COMMA attribute)*
+IDELTA : "idelta"i
 
-attribute: (ATTRIBUTE | function_name) access_item*
+// Aggregating functions
+AGGREGATIONENDTIME : "aggregationEndTime"i
 
-?literal_list: literal (COMMA literal)*
+AVERAGE : "average"i
 
-literal: number
-    | string
-    | boolean
-    | NULL
+BUCKETPERCENTILE : "bucketPercentile"i
 
-?template_variable_list: template_variable (COMMA template_variable)*
+BYTECOUNTESTIMATE : "byteCountEstimate"i
 
-template_variable: OPEN_BRACE OPEN_BRACE ATTRIBUTE CLOSE_BRACE CLOSE_BRACE
+CDFPERCENTAGE : "cdfPercentage"i
 
-?number: SIGNED_NUMBER
+COUNT : "count"i
 
-?string: SINGLE_QUOTED_STRING
+DERIVATIVE : "derivative"i
 
-?boolean: TRUE
-    | FALSE
+EARLIEST : "earliest"i
 
-// ## Lexer Rules
+GETCDFCOUNT : "getCdfCount"i
 
-// The following rules define the tokens used in NRQL queries.
+HISTOGRAMPERCENTILE : "histogramPercentile"i
 
-// ### Token Definitions
+KEYSET : "keyset"i
 
-// The tokens are defined using regular expressions and keywords.
+LATEST : "latest"i
 
-// #### Grouping tokens
+MAX : "max"i
 
-// Grouping tokens are used to define the structure of expressions and queries.
+MEDIAN : "median"i
 
-OPEN_PAREN: "("
+MIN : "min"i
 
-CLOSE_PAREN: ")"
+STDDEV : "stddev"i
 
-OPEN_BRACKET: "["
+STDVAR : "stdvar"i
 
-CLOSE_BRACKET: "]"
+SUM : "sum"i
 
-OPEN_BRACE: "{"
+UNIQUECOUNT : "uniqueCount"i
 
-CLOSE_BRACE: "}"
+UNIQUES : "uniques"i
 
-// #### Punctuation tokens
+// String & parsing functions
+APARSE : "aparse"i
 
-// Punctuation tokens are used to separate elements in queries and expressions.
+BLOB : "blob"i
 
-DOT: "."
+CAPTURE : "capture"i
 
-COMMA: ","
+CONCAT : "concat"i
 
-COLON: ":"
+CONTAINS : "contains"i
 
-BACKTICK: "`"
+DECODE : "decode"i
 
-QUOTE: "'"
+ENCODE : "encode"i
 
-// #### Operator tokens
+INDEXOF : "indexOf"i
 
-// Operator tokens are used to perform various operations in NRQL queries.
+JPARSE : "jparse"i
 
-// These include arithmetic operations, comparison operations, and logical operations.
+LENGTH : "length"i
 
-// The operators are defined as keywords or symbols that can be used in expressions.
+LOWER : "lower"i
 
-// ##### Arithmetic operators
+POSITION : "position"i
 
-// Arithmetic operators are used for mathematical operations in expressions.
+REPLACE : "replace"i
 
-// These include addition, subtraction, multiplication, and division.
+SPLIT : "split"i
 
-STAR: "*"
+SUBSTRING : "substring"i
 
-PLUS: "+"
+TRIM : "trim"i
 
-MINUS: "-"
+UPPER : "upper"i
 
-SLASH: "/"
+// Collection / map functions
+BUCKETS : "buckets"i
 
-// ##### Comparison operators
+GETFIELD : "getField"i
 
-// Comparison operators are used to compare values in expressions.
+MAPKEYS : "mapKeys"i
 
-// These include equality, inequality, greater than, less than, and their
+MAPVALUES : "mapValues"i
 
-// respective equals variants.
+// Time manipulation functions
+DATEOF : "dateOf"i
 
-NOT_EQUAL: "!="
+DAYOFMONTHOF : "dayOfMonthOf"i
 
-EQUAL: "="
+DAYSINMONTHOF : "daysInMonthOf"i
 
-GREATER_EQUAL: ">="
+HOUROF : "hourOf"i
 
-GREATER: ">"
+MINUTEOF : "minuteOf"i
 
-LESS_EQUAL: "<="
+MONTHOF : "monthOf"i
 
-LESS: "<"
+QUARTEROF : "quarterOf"i
 
-// ##### Word operators
+WEEKDAYOF : "weekdayOf"i
 
-// Word operators are used to perform logical operations and string matching.
+WEEKOF : "weekOf"i
 
-// These include logical AND, OR, NOT, and string matching LIKE and RLIKE.
+YEAROF : "yearOf"i
 
-// They also include the IN operator for checking membership in a set, the AT
+// Mathematical functions
+ABS : "abs"i
 
-// operator for specifying a time reference, the IS operator for checking
+CEIL : "ceil"i
 
-// nullability or constant identity and the AS operator for aliasing.
+CLAMP_MAX : "clamp_max"i
 
-AND: "AND"
+CLAMP_MIN : "clamp_min"i
 
-AS: "AS"
+EXP : "exp"i
 
-AT: "AT"
+FLOOR : "floor"i
 
-IN: "IN"
+LN : "ln"i
 
-IS: "IS"
+LOG : "log"i
 
-LIKE: "LIKE"
+LOG10 : "log10"i
 
-NOT: "NOT"
+LOG2 : "log2"i
 
-ON: "ON"
+MOD : "mod"i
 
-OR: "OR"
+POW : "pow"i
 
-RLIKE: "RLIKE"
+ROUND : "round"i
 
-// #### Constants tokens
+SQRT : "sqrt"i
 
-// Constants tokens are used to represent boolean values and null.
+// Casting functions
+BOOLEAN : "boolean"i
 
-TRUE: "TRUE"
+NUMERIC : "numeric"i
 
-FALSE: "FALSE"
+STRING_FN : "string"i
 
-NULL: "NULL"
+TUPLE : "tuple"i
 
-NONE: "NONE"
+// Utility / conditional / network functions
+ACCOUNTID : "accountId"i
 
-// #### Keywords tokens
+ALLCOLUMNSEARCH : "allColumnSearch"i
 
-// Keywords tokens are reserved words in NRQL that have special meaning.
+CIDRADDRESS : "cidrAddress"i
 
-// These include keywords for clauses, functions, and other constructs in NRQL.
+CONVERT : "convert"i
 
-// ##### Clause keywords
+EVENTTYPE : "eventType"i
 
-// Clause keywords are used to define specific parts of NRQL queries.
+IF : "if"i
 
-SHOW: "SHOW"
+// ===========================================================================
+// Lexer Rules — Literals & Identifiers
+// ===========================================================================
 
-EVENT: "EVENT"
+REGEX.2 : /r'(?:\\'|[^'\r\n])*'/
 
-TYPES: "TYPES"
+STRING : /'(?:\\.|[^'\\\r\n])*'/
 
-DELETE: "DELETE"
+BACKTICK_NOW.2 : /`now`/i
 
-FROM: "FROM"
+BACKTICK_TODAY.2 : /`today`/i
 
-WITH: "WITH"
+BACKTICK_YESTERDAY.2 : /`yesterday`/i
 
-INNER: "INNER"
+FLOAT.2 : /[0-9](?:[0-9_]*[0-9])?\.[0-9](?:[0-9_]*[0-9])?(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?|[0-9](?:[0-9_]*[0-9])?[eE][+-]?[0-9](?:[0-9_]*[0-9])?/
 
-LEFT: "LEFT"
+DOT_INT.2 : /\.[0-9](?:[0-9_]*[0-9])?/
 
-JOIN: "JOIN"
+UNSIGNED_INT : /[0-9](?:[0-9_]*[0-9])?/
 
-SELECT: "SELECT"
+UNDERSCORE : "_"
 
-WHERE: "WHERE"
+BACKTICK_IDENTIFIER : /`(?:\\.|[^`\\\r\n])+`/
 
-FACET: "FACET"
+IDENTIFIER : /[a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9_]*/
 
-CASES: "CASES"
+// ===========================================================================
+// Lexer Rules — Whitespace & Comments (isolated for lexer_callbacks)
+// ===========================================================================
 
-COMPARE: "COMPARE"
+WS : /[ \u00A0\t\f\r\n]+/
 
-EXTRAPOLATE: "EXTRAPOLATE"
+SINGLE_LINE_COMMENT : /(?:--|\/\/)[^\r\n]*/
 
-LIMIT: "LIMIT"
-
-OFFSET: "OFFSET"
-
-ORDER: "ORDER"
-
-BY: "BY"
-
-ASC: "ASC"
-
-DESC: "DESC"
-
-SINCE: "SINCE"
-
-UNTIL: "UNTIL"
-
-AUTO: "AUTO"
-
-PREDICT: "PREDICT"
-
-TIMEZONE: "TIMEZONE"
-
-SLIDE: "SLIDE"
-
-TIMESERIES: "TIMESERIES"
-
-METRIC_FORMAT: "METRIC_FORMAT"
-
-RAW: "RAW"
-
-USING: "USING"
-
-// ##### Function keywords
-
-// Function keywords are used to define built-in functions in NRQL queries.
-
-// These include functions for aggregating, filtering, and transforming data.
-
-// ###### Aggregation functions
-
-// Aggregation functions are used to perform calculations on sets of data.
-
-AGGREGATIONENDTIME: "aggregationEndTime"
-
-APDEX: "apdex"
-
-AVERAGE: "average"
-
-BUCKETPERCENTILE: "bucketPercentile"
-
-CARDINALITY: "cardinality"
-
-CDFPERCENTAGE: "cdfPercentage"
-
-COUNT: "count"
-
-DERIVATIVE: "derivative"
-
-EARLIEST: "earliest"
-
-FILTER: "filter"
-
-FUNNEL: "funnel"
-
-HISTOGRAM: "histogram"
-
-HISTOGRAMPERCENTILE: "histogramPercentile"
-
-KEYSET: "keyset"
-
-LATEST: "latest"
-
-LATESTRATE: "latestrate"
-
-MAX: "max"
-
-MEDIAN: "median"
-
-MIN: "min"
-
-PERCENTAGE: "percentage"
-
-PERCENTILE: "percentile"
-
-PREDICTLINEAR: "predictLinear"
-
-RATE: "rate"
-
-STDVAR: "stdvar"
-
-SUM: "sum"
-
-UNIQUECOUNT: "uniqueCount"
-
-UNIQUES: "uniques"
-
-// ###### Non-aggregation functions
-
-// Non-aggregation functions are used to perform operations that do not
-
-// aggregate data, such as string manipulation or mathematical operations.
-
-ACCOUNTID: "accountId"
-
-ALLCOLUMNSEARCH: "allColumnSearch"
-
-APARSE: "aparse"
-
-BLOB: "blob"
-
-BUCKETS: "buckets"
-
-BYTECOUNTESTIMATE: "byteCountEstimate"
-
-CAPTURE: "capture"
-
-CIDRADDRESS: "cidrAddress"
-
-CONCAT: "concat"
-
-CONTAINS: "contains"
-
-CONVERT: "convert"
-
-DECODE: "decode"
-
-DIMENSIONS: "dimensions"
-
-ENCODE: "encode"
-
-EVENTTYPE: "eventType"
-
-GETCDFCOUNT: "getCdfCount"
-
-GETFIELD: "getField"
-
-HOLTWINTERS: "holtWinters"
-
-IF: "if"
-
-INDEXOF: "indexOf"
-
-JPARSE: "jparse"
-
-LENGTH: "length"
-
-LOOKUP: "lookup"
-
-LOWER: "lower"
-
-MAPKEYS: "mapKeys"
-
-MAPVALUES: "mapValues"
-
-MOD: "mod"
-
-POSITION: "position"
-
-ROUND: "round"
-
-STDDEV: "stddev"
-
-SUBSTRING: "substring"
-
-TODATETIME: "toDatetime"
-
-TOTIMESTAMP: "toTimestamp"
-
-UPPER: "upper"
-
-// ###### Time manipulation functions
-
-// Time manipulation functions are used to perform operations on time values
-
-// in NRQL queries. They include functions for converting between time formats
-
-// and extracting components of time values.
-
-DATEOF: "dateOf"
-
-DAYOFMONTHOF: "dayOfMonthOf"
-
-DAYSINMONTHOF: "daysInMonthOf"
-
-HOUROF: "hourOf"
-
-MINUTEOF: "minuteOf"
-
-MONTHOF: "monthOf"
-
-QUARTEROF: "quarterOf"
-
-WEEKDAYOF: "weekdayOf"
-
-WEEKOF: "weekOf"
-
-YEAROF: "yearOf"
-
-// ###### Mathematical functions
-
-// Mathematical functions are used to perform mathematical operations on
-
-// numeric values in NRQL queries. They include functions for calculating
-
-// absolute values, logarithms, and trigonometric functions.
-
-ABS: "abs"
-
-CEIL: "ceil"
-
-CLAMP_MAX: "clamp_max"
-
-CLAMP_MIN: "clamp_min"
-
-EXP: "exp"
-
-FLOOR: "floor"
-
-LN: "ln"
-
-LOG: "log"
-
-LOG10: "log10"
-
-LOG2: "log2"
-
-POW: "pow"
-
-SQRT: "sqrt"
-
-// ###### Casting functions
-
-// Casting functions are used to convert values between NOT_EQUAL types in
-
-// NRQL queries. They include functions for converting strings to numbers,
-
-// numbers to strings, and other type conversions.
-
-BOOLEAN: "boolean"
-
-NUMERIC: "numeric"
-
-STRING: "string"
-
-TUPLE: "tuple"
-
-// ##### Time keywords
-
-// Time keywords are used to specify time-related conditions in NRQL queries.
-
-// They include keywords for specifying time periods, relative time measures,
-
-// and specific time references.
-
-// ###### Relative time references
-
-// Relative time references are used to specify time periods relative to the
-
-// current time. They include keywords for specifying periods in the past or
-
-// relative to the current time.
-
-AGO: "AGO"
-
-LAST: "LAST"
-
-NOW: "NOW"
-
-THIS: "THIS"
-
-TODAY: "TODAY"
-
-YESTERDAY: "YESTERDAY"
-
-// ###### Day references
-
-// Day references are used to specify specific days of the week in NRQL queries.
-
-MONDAY: "MONDAY"
-
-TUESDAY: "TUESDAY"
-
-WEDNESDAY: "WEDNESDAY"
-
-THURSDAY: "THURSDAY"
-
-FRIDAY: "FRIDAY"
-
-SATURDAY: "SATURDAY"
-
-SUNDAY: "SUNDAY"
-
-// ###### Time unit keywords
-
-// Time unit keywords are used to specify units of time in NRQL queries.
-
-MILLISECOND: "MILLISECOND"
-
-MILLISECONDS: "MILLISECONDS"
-
-SECOND: "SECOND"
-
-SECONDS: "SECONDS"
-
-MINUTE: "MINUTE"
-
-MINUTES: "MINUTES"
-
-HOUR: "HOUR"
-
-HOURS: "HOURS"
-
-DAY: "DAY"
-
-DAYS: "DAYS"
-
-WEEK: "WEEK"
-
-WEEKS: "WEEKS"
-
-MONTH: "MONTH"
-
-MONTHS: "MONTHS"
-
-QUARTER: "QUARTER"
-
-QUARTERS: "QUARTERS"
-
-YEAR: "YEAR"
-
-YEARS: "YEARS"
-
-// ###### Generic tokens
-
-// Generic tokens are used to represent various types of values in NRQL queries.
-
-// These include numeric values, strings, and identifiers.
-
-// They are defined using regular expressions and keywords.
-
-// #### Identifiers tokens
-
-// Identifiers tokens are used to represent names of attributes, event types,
-
-// and other elements in NRQL queries.
-
-_SAFE_EVENT_TYPE: /[a-zA-ZÀ-ú][a-zA-ZÀ-ú0-9_]*/
-
-_UNSAFE_EVENT_TYPE: /[0-9_:]?[a-zA-ZÀ-ú0-9_: ]+/
-
-EVENT_TYPE: _SAFE_EVENT_TYPE
-    | BACKTICK _UNSAFE_EVENT_TYPE BACKTICK
-
-_SAFE_ATTRIBUTE: /[a-zA-Z][a-zA-ZÀ-ú0-9_]*/
-
-_UNSAFE_ATTRIBUTE: /[^`]*/
-
-ATTRIBUTE: _SAFE_ATTRIBUTE (DOT _SAFE_ATTRIBUTE)*
-    | BACKTICK _UNSAFE_ATTRIBUTE BACKTICK (DOT BACKTICK _UNSAFE_ATTRIBUTE BACKTICK)*
-
-// #### Numeric tokens
-
-// Numeric tokens are used to represent numeric values in NRQL queries.
-
-DIGIT:
-
-INT: "0"
-    | () DIGIT*
-
-SIGNED_INT: ("+" | "-")? INT
-
-DECIMAL: INT "." INT?
-    | "." INT
-
-SIGNED_DECIMAL: ("+" | "-")? DECIMAL
-
-_EXP: ("e" | "E") SIGNED_INT
-
-FLOAT: INT _EXP
-    | DECIMAL _EXP?
-
-SIGNED_FLOAT: ("+" | "-")? FLOAT
-
-NUMBER: FLOAT
-    | INT
-
-SIGNED_NUMBER: ("+" | "-")? NUMBER
-
-// #### String tokens
-
-// String tokens are used to represent string values in NRQL queries.
-
-_STRING_INNER: /.*?/
-
-_STRING_ESC_INNER: _STRING_INNER /(?<!\\)(\\\\)*?/
-
-SINGLE_QUOTED_STRING: QUOTE _STRING_ESC_INNER QUOTE
-
-// #### Other tokens
-
-// Other tokens are used to represent whitespace, comments, and other
-
-// miscellaneous elements in NRQL queries.
-
-// ##### Whitespace tokens
-
-WS: /[ \u00A0\t\f\r\n]/+
-
-// ##### Comments tokens
-
-SINGLE_LINE_COMMENT: /(--|\/\/)[^\n]*/
-
-MULTI_LINE_COMMENT: "/*" /(.|\n)*?/ "*/"
+MULTI_LINE_COMMENT : /\/\*[\s\S]*?\*\//
 
 %ignore WS
-
 %ignore SINGLE_LINE_COMMENT
-
 %ignore MULTI_LINE_COMMENT
