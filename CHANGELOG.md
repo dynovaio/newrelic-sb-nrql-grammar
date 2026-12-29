@@ -1,12 +1,9 @@
-# Change Log
+# Changelog
 
-## [Unreleased]
+## Unreleased
 
-* Support for almost all clauses and constructs
-* Support for `DELETE ... FROM ... WHERE ...` query
-* Support for `DELETE FROM ... WHERE ...` query
-* Support for `WHERE ...` clause in the context of `DELETE` query
-* Support for `SHOW EVENT TYPE [SINCE ...] [UNTIL ...]` query
-* Support for `UNTIL ...` clause
-* Support for `SINCE ...` clause
-* Complete Lexer tokens
+### Features
+
+- **grammar**: support full GA NRQL syntax in strict LALR(1)
+- **package**: distribute canonical `nrql.lark` and `nrql_script.lark` in a
+  zero-dependency Python package
