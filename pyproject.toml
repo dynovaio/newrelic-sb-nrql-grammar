@@ -1,0 +1,275 @@
+[project]
+name = "newrelic-sb-nrql-grammar"
+version = "0.0.0"
+description = "Canonical GA Lark grammars for New Relic Query Language (NRQL)."
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.11.0,<4.0.0"
+license = "Apache-2.0"
+license-files = [
+  "LICENSE",
+]
+authors = [
+  { name = "Dynova Development Team", email = "dev@dynova.io" },
+  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" },
+]
+maintainers = [
+  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" },
+]
+keywords = [
+  "Dynova",
+  "Softbutterfly",
+  "grammar",
+  "lark",
+  "lark parser",
+  "new relic",
+  "nrql",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development",
+  "Topic :: Software Development :: Code Generators",
+  "Topic :: Software Development :: Interpreters",
+  "Topic :: Software Development :: Libraries",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Topic :: System",
+  "Topic :: Text Editors :: Integrated Development Environments (IDE)",
+  "Topic :: Utilities",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+"Bug Tracker" = "https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/issues"
+Changelog = "https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/blob/master/CHANGELOG.md"
+Documentation = "https://softbutterfly.gitlab.io/open-source/newrelic-sb-nrql-grammar"
+Download = "https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/archive/v0.0.0/archive.zip"
+Homepage = "https://softbutterfly.gitlab.io/open-source/newrelic-sb-nrql-grammar"
+Issues = "https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/issues"
+Repository = "https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar"
+
+[dependency-groups]
+dev = [
+  "commitizen>=4.21.1",
+  "coverage>=7.18.0",
+  "debugpy>=1.8.23",
+  "jupyter-book>=2.2.0",
+  "jupyterlab>=4.7.0",
+  "lark>=1.3.1,<2.0.0",
+  "lark-parser-formatter>=0.4.1,<0.5.0",
+  "nodeenv>=1.9.1",
+  "poethepoet>=0.49.0",
+  "pre-commit>=4.7.0",
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
+  "pytest-mock>=3.17.0",
+  "python-dotenv>=1.2.4",
+  "rich>=15.0.0",
+  "ruff>=0.17.8",
+  "tox>=4.71.1",
+  "ty>=1.5.0",
+]
+
+[build-system]
+requires = [
+  "uv_build>=0.9.0,<1.0.0",
+]
+build-backend = "uv_build"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+version_scheme = "semver"
+tag_format = "v$version"
+update_changelog_on_bump = true
+major_version_zero = true
+changelog_file = "CHANGELOG.md"
+changelog_incremental = true
+version_files = [
+  "src/newrelic_sb_nrql_grammar/__init__.py:^__version__",
+  "pyproject.toml:^version",
+  "pyproject.toml:^Download",
+]
+
+[tool.commitizen.change_type_map]
+"feat" = "Features"
+"fix" = "Bug Fixes"
+"docs" = "Documentation"
+"style" = "Styles"
+"refactor" = "Code Refactoring"
+"perf" = "Performance Improvements"
+"test" = "Tests"
+"build" = "Build System"
+"ci" = "Continuous Integration"
+"chore" = "Chores"
+
+[tool.poe.tasks]
+"lint" = "uv run ruff check --fix"
+"lint:format" = "uv run ruff format"
+"lint:types" = "uv run ty check"
+"lint:grammar" = "uv run lark-format --check src/newrelic_sb_nrql_grammar/grammars/nrql.lark src/newrelic_sb_nrql_grammar/grammars/nrql_script.lark"
+"lint:docs" = "uv run pre-commit run markdownlint --all-files"
+
+[tool.poe.tasks."test"]
+shell = 'if [ -n "$corpus" ]; then uv run pytest tests --cov newrelic_sb_nrql_grammar --cov-report term --corpus "$corpus"; else uv run pytest --cov newrelic_sb_nrql_grammar --cov-report term; fi'
+
+[[tool.poe.tasks."test".args]]
+name = "corpus"
+options = ["-c", "--corpus"]
+default = ""
+
+[tool.poe.tasks."test:tox"]
+shell = 'if [ "$fail_fast" = "True" ]; then FF="--fail-fast"; else FF=""; fi; uv run tox run-parallel --parallel $jobs -e $envlist $FF'
+
+[[tool.poe.tasks."test:tox".args]]
+name = "jobs"
+options = ["-j", "--jobs"]
+default = "2"
+
+[[tool.poe.tasks."test:tox".args]]
+name = "envlist"
+options = ["-e", "--envlist"]
+default = "ALL"
+
+[[tool.poe.tasks."test:tox".args]]
+name = "fail_fast"
+options = ["-f", "--fail-fast"]
+type = "boolean"
+
+[tool.poe.tasks."docs:build"]
+shell = """
+if ! command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  NODE_DIR=$(dirname "$(command -v node)")
+  PATH=$(printf '%s' "$PATH" | tr ':' '\\n' | grep -Fxv "$NODE_DIR" | paste -sd: -)
+  export PATH JB_ALLOW_NODEENV=yes
+fi
+HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html
+"""
+
+[tool.poe.tasks."docs:start"]
+shell = """
+if ! command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  NODE_DIR=$(dirname "$(command -v node)")
+  PATH=$(printf '%s' "$PATH" | tr ':' '\\n' | grep -Fxv "$NODE_DIR" | paste -sd: -)
+  export PATH JB_ALLOW_NODEENV=yes
+fi
+HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book start
+"""
+
+[tool.poe.tasks."release"]
+shell = """
+CURRENT_VERSION=$(uv run cz version --project)
+if [ -n "$version" ]; then
+  uv run cz bump $version --yes --changelog --files-only
+elif [ "$CURRENT_VERSION" = "0.0.0" ]; then
+  uv run cz bump 0.1.0 --yes --changelog --files-only
+else
+  uv run cz bump --yes --changelog --files-only
+fi
+uv lock
+git add pyproject.toml CHANGELOG.md uv.lock src/newrelic_sb_nrql_grammar/__init__.py
+git commit -m "chore(release): v$(uv run cz version --project)"
+"""
+args = [
+  { name = "version", positional = true, default = "" },
+]
+
+[tool.poe.tasks."release:changelog"]
+shell = "if [ -n \"$version\" ]; then uv run cz changelog $version; else uv run cz changelog; fi"
+args = [
+  { name = "version", positional = true, default = "" },
+]
+
+[tool.pytest.ini_options]
+addopts = [
+  "--import-mode=importlib",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+  "ignore::PendingDeprecationWarning",
+]
+python_files = [
+  "test_*.py",
+]
+testpaths = [
+  "tests",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+  "E",  # pycodestyle errors
+  "W",  # pycodestyle warnings
+  "F",  # pyflakes
+  "I",  # isort
+  "D",  # pydocstyle
+  "S",  # bandit
+  "UP",  # pyupgrade
+  "B",  # flake8-bugbear
+  "C4",  # flake8-comprehensions
+  "C90",  # mccabe complexity
+]
+ignore = [
+  "E501",  # line too long, handled by ruff-format
+  "E203",  # space before :
+  "E231",  # missing whitespace after ','
+  "D100",  # Missing docstring in public module
+  "D101",  # Missing docstring in public class
+  "D102",  # Missing docstring in public method
+  "D103",  # Missing docstring in public function
+  "D104",  # Missing docstring in public package
+  "D105",  # Missing docstring in magic method
+  "D106",  # Missing docstring in public nested class
+  "D107",  # Missing docstring in __init__
+  "D202",  # No blank lines allowed after function docstring
+  "D203",  # 1 blank line required before class docstring
+  "D213",  # Multi-line docstring summary should start at the second line
+  "D407",  # Missing dashed underline after section
+  "S101",  # Use of assert detected
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.isort]
+known-first-party = [
+  "newrelic_sb_nrql_grammar",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+  "S101",
+  "S603",
+  "S608",
+  "D",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.ty.src]
+exclude = ["tests"]
+
+[tool.uv.build-backend]
+module-name = "newrelic_sb_nrql_grammar"
+module-root = "src"
+source-include = [
+  "LICENSE",
+  "README.md",
+  "CHANGELOG.md",
+]
