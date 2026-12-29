@@ -1,0 +1,21 @@
+// lark-lint: parser=lalr, start=start|script_nrql
+//
+// Multi-query NRQL script and workbook grammar (Contract C1 extension).
+// Supports ';' statement delimiters and '### Title' workbook cell headers.
+
+?start : script_nrql
+
+script_nrql : script_separator* (query_nrql (script_separator+ query_nrql)* script_separator*)?
+
+script_separator : SECTION_HEADER -> script_section
+                 | SEMICOLON      -> script_delimiter
+
+SECTION_HEADER : /###[^\r\n]*/
+
+SEMICOLON : ";"
+
+%import .nrql (MULTI_LINE_COMMENT, query_nrql, SINGLE_LINE_COMMENT, WS)
+
+%ignore WS
+%ignore SINGLE_LINE_COMMENT
+%ignore MULTI_LINE_COMMENT

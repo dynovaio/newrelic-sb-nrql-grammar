@@ -1,0 +1,138 @@
+[
+  {
+    "name": "juxtaposed WHERE",
+    "query": "SELECT * FROM Transaction WHERE a = 1 b = 2"
+  },
+  {
+    "name": "chained comparison",
+    "query": "SELECT * FROM Transaction WHERE a = b = c"
+  },
+  {
+    "name": "IS NOT int",
+    "query": "SELECT * FROM Transaction WHERE a IS NOT 5"
+  },
+  {
+    "name": "JOIN after WHERE",
+    "query": "SELECT * FROM Transaction WHERE a = 1 JOIN (SELECT * FROM Span) ON id"
+  },
+  {
+    "name": "Beta lambda",
+    "query": "FROM Log SELECT maplist(items, x -> x + 1)"
+  },
+  {
+    "name": "Beta f-string prefix",
+    "query": "SELECT f\"hi {x}\" FROM Transaction"
+  },
+  {
+    "name": "Beta double-quoted fstring",
+    "query": "SELECT \"hello {appName}\" FROM Transaction"
+  },
+  {
+    "name": "Beta double-quoted string",
+    "query": "SELECT \"double quoted\" FROM Transaction"
+  },
+  {
+    "name": "Invalid regex uppercase R",
+    "query": "SELECT R'abc' FROM Transaction"
+  },
+  {
+    "name": "Invalid regex double quotes",
+    "query": "SELECT r\"abc\" FROM Transaction"
+  },
+  {
+    "name": "Invalid modulo operator %",
+    "query": "SELECT 10 % 3 FROM Transaction"
+  },
+  {
+    "name": "Invalid numeric wildcard 10%b",
+    "query": "SELECT 10%b FROM Transaction"
+  },
+  {
+    "name": "Invalid TIMESERIES BUCKETS",
+    "query": "SELECT count(*) FROM Transaction TIMESERIES 10 BUCKETS"
+  },
+  {
+    "name": "Invalid FACET ORDER BY func DESC",
+    "query": "SELECT count(*) FROM Transaction FACET appName ORDER BY max(duration) DESC"
+  },
+  {
+    "name": "Invalid ORDER BY func DESC",
+    "query": "SELECT count(*) FROM Transaction ORDER BY max(duration) DESC"
+  },
+  {
+    "name": "Invalid ORDER BY func without FACET",
+    "query": "SELECT count(*) FROM Transaction ORDER BY max(duration)"
+  },
+  {
+    "name": "Invalid ORDER BY func after LIMIT",
+    "query": "SELECT count(*) FROM Transaction FACET a LIMIT 10 ORDER BY max(d)"
+  },
+  {
+    "name": "Beta SNAPPED",
+    "query": "FROM Transaction SELECT count(*) TIMESERIES 1 day SNAPPED"
+  },
+  {
+    "name": "Beta SNAP TO",
+    "query": "FROM Transaction SELECT count(*) TIMESERIES 15 minutes SNAP TO hour"
+  },
+  {
+    "name": "Beta slice 1..3",
+    "query": "SELECT arr[1..3] FROM Log"
+  },
+  {
+    "name": "Beta slice 1:3",
+    "query": "SELECT arr[1:3] FROM Log"
+  },
+  {
+    "name": "Beta slice :3",
+    "query": "SELECT arr[:3] FROM Log"
+  },
+  {
+    "name": "Beta slice 1:",
+    "query": "SELECT arr[1:] FROM Log"
+  },
+  {
+    "name": "Beta multi-key extract",
+    "query": "SELECT map['a', 'b'] FROM Log"
+  },
+  {
+    "name": "Beta wildcard extract",
+    "query": "SELECT arr[*] FROM Log"
+  },
+  {
+    "name": "Beta dynamic array",
+    "query": "SELECT [x + 1, y] FROM Log"
+  },
+  {
+    "name": "Beta dynamic map",
+    "query": "SELECT {a: x + 1} FROM Log"
+  },
+  {
+    "name": "Beta method chain",
+    "query": "SELECT attr.lower() FROM Log"
+  },
+  {
+    "name": "Beta scoped WITH",
+    "query": "WITH jparse(body) AS payload.(a, b) SELECT a FROM Log"
+  },
+  {
+    "name": "Beta implicit WITH",
+    "query": "WITH jparse(body) AS (*) SELECT * FROM Log"
+  },
+  {
+    "name": "Internal RAW",
+    "query": "SELECT count(*) FROM Transaction RAW"
+  },
+  {
+    "name": "Internal NOCACHE",
+    "query": "SELECT count(*) FROM Transaction NOCACHE"
+  },
+  {
+    "name": "Internal NR_FEATURES",
+    "query": "SELECT count(*) FROM Transaction NR_FEATURES('x')"
+  },
+  {
+    "name": "Internal DELETE RAW",
+    "query": "DELETE FROM Log WHERE env = 'test' RAW"
+  }
+]
