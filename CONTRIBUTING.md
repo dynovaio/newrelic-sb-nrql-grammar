@@ -1,40 +1,45 @@
-# How to contribute to this project
+# Contributing to New Relic NRQL Grammar
 
-> If you are interested in contributing to the development and maintenance of
-> this package, it is recommended that you use [poetry][href:poetry]
-> for dependency management and [pyenv][href:pyenv] for
-> python version management.
+Thank you for contributing to `newrelic-sb-nrql-grammar`.
 
-## 📦 Environment
+## Development Setup
 
-Clone the project
+This project uses `uv` and `poethepoet` (`poe`). Do not use `pip` or `poetry`
+for local development.
 
 ```bash
-git clone https://github.com/dynovaio/newrelic-sb-nrql-grammar.git
-cd newrelic-sb-nrql-grammar
+uv sync --all-groups
 ```
 
-Analyze the `nrql.lark` grammar file to understand the current implementation.
+## Branching Workflow
 
-## 🔀 Do you want to send a PR?
-
-Before making your first commit and submitting your pull request, run
+Follow Git Flow starting from `develop`:
 
 ```bash
-poetry run pre-commit install
+git checkout -b feature/<name> develop
 ```
 
-Then do your commits on a regular basis.
+## Quality Checks
 
-## 📖 Code of Conduct
+Run all linters, type checks, grammar checks, documentation checks, and tests
+before submitting changes:
 
-> Please note that this project is published with a Code of Conduct for
-> collaborators. By participating in this project, you agree to abide by its
-> terms.
+```bash
+uv run poe lint
+uv run poe lint:format
+uv run poe lint:types
+uv run poe lint:grammar
+uv run poe lint:docs
+uv run poe test
+```
 
-For more information, please refer to the
-[Code of Conduct ↗][href:code_of_conduct].
+If you have access to the shared local validation corpus:
 
-[href:poetry]: https://python-poetry.org
-[href:gh:pyenv]: https://github.com/pyenv/pyenv
-[href:code_of_conduct]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/blob/master/CODE_OF_CONDUCT.md
+```bash
+uv run poe test --corpus ../.nrql-corpus
+```
+
+## Commit Messages
+
+Follow [Conventional Commits](https://www.conventionalcommits.org/). Commitizen
+is configured in `pyproject.toml` for versioning and changelog generation.

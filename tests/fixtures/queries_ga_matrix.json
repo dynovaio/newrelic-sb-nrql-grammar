@@ -1,0 +1,238 @@
+[
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT 1 + 1"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT *, duration * 1000 AS 'ms' FROM Transaction LIMIT 10"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT duration, * FROM Transaction LIMIT 10"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM * SINCE 1 hour ago"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM lookup(my_table) WHERE $prod_filter"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction WHERE appName = 'a' AND $macro_fn(1, 'x')"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT $1 FROM Transaction WHERE env = {{env.name}}"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SHOW EVENT TYPES"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SHOW EVENTTYPES SINCE 1 day ago UNTIL NOW"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "DELETE FROM Log WHERE env = 'test'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "DELETE email, user.ssn FROM Log, Transaction WHERE env = 'test' WITH TIMEZONE 'UTC'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Log DELETE secret WHERE level = 'DEBUG'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction INNER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction LEFT OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId = id SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction RIGHT JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction RIGHT OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction FULL JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Transaction FULL OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Log EXPAND split(tags, ',') AS tag SELECT count(*) FACET tag"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "WITH aparse(msg, '* *') AS (a, b) SELECT count(*) FROM Log FACET a, b"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET appName ORDER BY count DESC"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET appName AS 'App' ORDER BY max(duration)"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET appName AS 'Service' IN ('a', 'b')"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET (appName, host) LIMIT MAX"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET appName OR 'unknown' AS 'svc'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction TIMESERIES 10 SLIDE BY 5 minutes"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction TIMESERIES 1 minute PREDICT holtwinters(seasonality: 1 day, alpha: 0.2) BY 2 hours USING 1 week"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction BEGIN 1709787389000 END NOW"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction SINCE `TODAY` UNTIL `NOW`"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction SINCE `YESTERDAY`"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction BEGINTIME '2025-01-01' ENDTIME '2025-01-02'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction SINCE this month AT '00:00' UNTIL yesterday AT '12:00'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction SINCE 2 hours ago COMPARE WITH 1 day ago WITH TIMEZONE 'America/Lima'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Metric WITH METRIC_FORMAT 'prometheus' EXTRAPOLATE"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction WHERE appName = 'MyApp' AND uri RLIKE r'/api/.*' AND msg RLIKE r'a\\'b\\d+'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "WITH [-1, -2.5] AS arr, {a: -1, b: +2} AS m SELECT arr, m, a.0, .5, 10e8 FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT (count(*) AS c, average(duration) AS a) FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT (count(*) AS c) FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT ((count(*) AS c, max(d) AS m)) FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT *, (count(*) AS c, max(d) AS m) FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT (count(*) AS c, max(d) AS m), * FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT [-1, -2.5, +.5, -.5], {a: -1, b: +2} FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction FACET a LIMIT 10 ORDER BY count DESC"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT %cpu%, disk%, a % b, a % _b, %_foo, metric.* FROM SystemSample"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT replace(msg, 'a', 'b'), split(tags, ','), trim(msg), cases(WHERE duration > 1 AS 'slow') FROM Log"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT fromTimestamp(ts), fromDateTime(dt), regexCapture(url, r'(?P<h>.*)'), anchorParse(msg, '*'), jsonParse(body), irate(x), deriv(y), idelta(z) FROM Log"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count, max, string, day, filter FROM order WHERE max > 0 LIMIT MAX"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction WHERE a IN ((1, 2), (3, 4)) AND b IN ('x', 'y')"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction WHERE `weird\\`attr` = 'ok' AND arr[0] = 'val'"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT count(*) FROM Transaction WHERE env = 'prod' OFFSET 10 ORDER BY count DESC"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT bytecountestimate() / 10e8 FROM Metric SINCE 3 days ago"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT futureUnknownFunc(duration, foo: 1) FROM Transaction"
+  },
+  {
+    "entrypoint": "start",
+    "query": ""
+  },
+  {
+    "entrypoint": "start",
+    "query": "/* comment only */"
+  },
+  {
+    "entrypoint": "macro_expression",
+    "query": "count(*), average(duration) AS 'avg'"
+  },
+  {
+    "entrypoint": "macro_expression",
+    "query": "(count(*) AS c, max(duration) AS m)"
+  },
+  {
+    "entrypoint": "macro_expression",
+    "query": "aparse(msg, '* *') AS (a, b)"
+  },
+  {
+    "entrypoint": "macro_expression",
+    "query": "duration * 1000"
+  },
+  {
+    "entrypoint": "evaluable",
+    "query": "duration > 1 AND error IS NOT TRUE OR status IN (500, 502)"
+  }
+]

@@ -1,0 +1,108 @@
+// Curated public NRQL snippet fixtures (README + valid CodeStream snippets)
+
+### README Example
+SELECT count(*) FROM Transaction WHERE appName = 'MyApp' SINCE 1 hour ago
+
+### See all attributes in an event/table
+FROM Transaction SELECT keyset()
+
+### See all attributes & their values in an event/table
+FROM Transaction SELECT *;
+
+### See how much data you're sending New Relic
+FROM NrConsumption SELECT sum(GigabytesIngested) SINCE 31 days ago FACET usageMetric
+
+### See all metric names you're sending to New Relic
+FROM Metric SELECT
+bytecountestimate()/10e8 AS '1 Day (GB)',
+rate(bytecountestimate()/10e8, 1 month) AS '1 Month (GB)'
+FACET metricName
+SINCE 24 HOURS AGO;
+
+### See all transactions and durations in 95th percentile, faceted by HTTP request URL
+FROM Transaction SELECT count(*), percentile(duration, 95) FACET request.uri
+
+### See all installed APM agent versions, faceted by appName & apmLanguage
+FROM NrDailyUsage SELECT latest(apmAgentVersion) WHERE productLine = 'APM' AND usageType = 'Application' FACET apmAppName, apmLanguage SINCE 1 day AGO LIMIT MAX;
+
+### See application response time for the last 6 hours, faceted by application
+FROM Transaction  SELECT average(duration) TIMESERIES SINCE 6 hours ago FACET appName
+
+### See deployment history of applications
+FROM NrAuditEvent SELECT * SINCE 3 days ago WHERE actionIdentifier = 'apm_deployment_create';
+
+### See what days your applications are busiest
+FROM PageView SELECT count(*) FACET weekdayOf(timestamp) SINCE 7 days ago
+
+### See what AppD would see for Business Transactions health
+WITH
+  1 as warnDurationThresh,
+  4 as critDurationThresh,
+  3 as warnErrPctThresh,
+  10 as critErrPctThresh
+SELECT
+  average(duration)*1000 AS 'Response Time (ms)',
+  if(
+    average(duration) >= 0 and average(duration) < warnDurationThresh and percentage(count(*), WHERE error is True) < warnErrPctThresh, '🟢',
+      if(
+        (average(duration) >= warnDurationThresh and average(duration) < critDurationThresh) OR
+        (percentage(count(*), WHERE error is True) >= warnErrPctThresh and percentage(count(*), WHERE error is True) < critErrPctThresh), '🟡'
+        ,'🔴' )
+  ) AS 'Health',
+  max(duration)*1000 as 'Max Response Time (ms)',
+  count(*) as 'Calls',
+  rate(count(*),1 minute) as 'Calls / min',
+  percentage(count(*), WHERE error is true) as '% Errors',
+  filter(count(*), WHERE error is true) as 'Total Errors'
+FROM Transaction
+WHERE
+  transactionType = 'Web' AND
+  request.uri NOT RLIKE r'/.*.(ico|css)'
+FACET appName,request.uri AS 'Business Transaction'
+SINCE 1 day ago
+LIMIT MAX;
+
+### See all installed infrastructure agent versions, faceted by hostname, agentName, & agentVersion
+FROM SystemSample SELECT latest(agentVersion) FACET hostname, agentName, agentVersion LIMIT MAX
+
+### See IP addresses of all EC2 hosts in AWS
+FROM Metric SELECT latest(timestamp), latest(aws.ec2.state), average(`aws.ec2.CPUUtilization`) FACET `aws.ec2.privateDnsName`,`aws.ec2.publicIpAddress`, `aws.ec2.privateIpAddress`, `aws.region` SINCE 2 hours ago;
+
+### See traffic per host (load balance)
+FROM Transaction SELECT count(*) SINCE 1 day ago FACET host LIMIT 100
+
+### See what errors your hosts and applications are getting
+FROM TransactionError SELECT count(*) FACET appName, host, error.message SINCE 1 week ago;
+
+### See disk utilization by host
+SELECT max(diskUsedPercent) as 'Percent Full' FROM StorageSample FACET Hostname SINCE 1 minute ago
+
+### See all installed browser agent versions, faceted by appName
+FROM PageView SELECT latest(nr.browserAgentVersion) FACET appName LIMIT MAX;
+
+### See how many 'live' users are on your site right now
+FROM PageView SELECT uniqueCount(session) AS 'Site Visitors' SINCE 2 minutes ago
+
+### See how many site visitors I have had this week compared to 2 weeks ago
+FROM PageView SELECT uniqueCount(session) AS 'Site Visitors' SINCE 2 weeks ago COMPARE with 1 week ago;
+
+### See a comparison of site traffic right now vs 1 week ago
+FROM PageView SELECT count(*) TIMESERIES since 1 hour ago COMPARE WITH 1 week ago;
+
+### See all requests and limits of Kubernetes containers, faceted by containerName
+FROM K8sContainerSample SELECT uniqueCount(podName) AS '# of pods', average(cpuRequestedCores) AS 'CPU request', average(cpuRequestedCores) * uniqueCount(podName) AS 'CPU request total', average(cpuLimitCores) AS 'CPU limit', average(cpuUsedCores) AS 'Used cores', average(cpuUsedCores) * uniqueCount(podName) AS 'Used cores total', average(memoryRequestedBytes) / 1024 / 1024 AS 'Memory request', (average(memoryRequestedBytes) / 1024 / 1024) * uniqueCount(podName) AS 'Memory request total', average(memoryLimitBytes) / 1024 / 1024 / 1024 AS 'Memory limit', average(memoryWorkingSetBytes) / 1024 / 1024 AS 'Used memory', (average(memoryWorkingSetBytes) / 1024 / 1024) * uniqueCount(podName) AS 'Used memory total' WHERE ec2Tag_Name LIKE '%primary-primary%' AND clusterName LIKE '%primary%' SINCE 5 minutes ago FACET containerName LIMIT MAX
+
+### See which containers use more CPU resources to deliver similar performance
+FROM Transaction JOIN (FROM ProcessSample SELECT average(cpuPercent) AS cpu FACET containerid LIMIT MAX) ON containerid SELECT average(duration)/latest(cpu) FACET containerid, containerName;
+
+### See the total number of successful synthetic checks
+FROM SyntheticCheck SELECT count(*) SINCE today WHERE result = 'SUCCESS'
+
+### See percentage of unresponsive synthetic checks
+FROM SyntheticCheck SELECT percentage(count(result), WHERE result = 'FAILED') SINCE today;
+
+### See synthetic monitor availability
+FROM SyntheticCheck SELECT percentage(count(result), WHERE result = 'SUCCESS') AS '%Availability' WHERE monitorName = 'Verify checkout flow is working' SINCE 1 day ago
+
+### See external uptime
+FROM SyntheticCheck SELECT percentage(count(*), WHERE result = 'SUCCESS') as '' LIMIT 1000 SINCE 1 hour ago;

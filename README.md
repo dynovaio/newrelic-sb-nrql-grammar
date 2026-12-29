@@ -1,84 +1,135 @@
-[![Community-Project][href:banner]][href:dynova]
+[![Community-Project][repository:banner]][dynova:homepage]
 
-[![Lark][href:badge:language:lark]][href:gh:repository]
-[![NRQL][href:badge:language:nrql]][href:gh:repository]
+[![PyPI - Supported versions][pypi:badge:python]][pypi:package]
+[![PyPI - Package version][pypi:badge:version]][pypi:package]
+[![PyPI - Downloads][pypi:badge:downloads]][pypi:package]
+[![PyPI - License][pypi:badge:license]][pypi:package]
+
+[![Codacy Grade Badge][codacy:grade]][codacy:dashboard]
+[![Codacy Coverage Badge][codacy:coverage]][codacy:dashboard]
+[![GitLab Pipeline Status][repository:pipeline]][repository:commits]
 
 # New Relic NRQL Grammar
 
-This repository contains the Lark grammar for New Relic Query Language
-([NRQL ↗][href:nrql]). NRQL Grammar is used as reference to implement syntax
-highlighting and other tools for NRQL built by [Dynova][href:dynova].
+Canonical **General Availability (GA)** [Lark][href:lark-parser] `LALR(1)`
+grammars for the New Relic Query Language ([NRQL][href:nrql]), packaged as a
+lightweight, **zero-runtime-dependency** Python library for the SoftButterfly /
+Dynova NRQL ecosystem.
 
-## ✨ Features
+## Features
 
-- ✅ NRQL grammar implemented in [Lark ↗][href:gh:lark-parser]
+- **Zero runtime dependencies**: pure resource package backed by
+  `importlib.resources` (`py.typed` included).
+- **Strict `LALR(1)`**: zero Shift/Reduce conflicts, zero Reduce/Reduce
+  conflicts, and zero regex collisions.
+- **Dual CST/AST design**: compatible with both `lark.ast_utils`
+  (`maybe_placeholders=False`) and lossless formatters (`keep_all_tokens=True`
+  plus `lexer_callbacks`).
+- **Two packaged grammars**:
+  - `nrql.lark`: single-query GA grammar (`start`, `query_nrql`,
+    `macro_expression`, `evaluable`).
+  - `nrql_script.lark`: multi-query workbook grammar composing `.nrql` with `;`
+    and `###` delimiters.
 
-## 🚀 Getting Started
+## Installation
 
-To use the NRQL grammar with Lark, you can load it as follows:
+```bash
+pip install newrelic-sb-nrql-grammar
+```
+
+Or with `uv`:
+
+```bash
+uv add newrelic-sb-nrql-grammar
+```
+
+## Quick Start
 
 ```python
 from lark import Lark
 
-with open("nrql.lark", "r") as grammar_file:
-    nrql_grammar = grammar_file.read()
+from newrelic_sb_nrql_grammar import (
+    GRAMMAR_ENTRYPOINTS,
+    get_grammars_directory,
+    load_grammar_text,
+)
 
-parser = Lark(nrql_grammar, start='query_nrql', parser='lalr')
-
-# Example NRQL query
-query = "SELECT count(*) FROM Transaction WHERE appName = 'MyApp' SINCE 1 hour ago"
-tree = parser.parse(query)
-
+# Single-query parser
+parser = Lark(
+    load_grammar_text("nrql"),
+    parser="lalr",
+    start=list(GRAMMAR_ENTRYPOINTS["nrql"]),
+    propagate_positions=True,
+)
+tree = parser.parse(
+    "SELECT count(*) FROM Transaction WHERE appName = 'MyApp' SINCE 1 hour ago",
+    start="query_nrql",
+)
 print(tree.pretty())
+
+# Multi-query workbook parser
+script_parser = Lark(
+    load_grammar_text("nrql_script"),
+    parser="lalr",
+    start=list(GRAMMAR_ENTRYPOINTS["nrql_script"]),
+    import_paths=[get_grammars_directory()],
+)
 ```
 
-Try it out in the [Lark parser IDE ↗][href:lark-parser-ide]
+## Development
 
-## 📝 Release Notes
+```bash
+uv sync --all-groups
+uv run poe lint
+uv run poe lint:types
+uv run poe lint:grammar
+uv run poe lint:docs
+uv run poe test
+```
 
-All changes are listed in our [change log ↗][href:changelog].
+To run extended local validation against an external NRQL corpus directory
+(structured JSONL or raw `.json`/`.nrql` files):
 
-## 🤝 Contributing
+```bash
+uv run poe test --corpus ../.nrql-corpus
+```
 
-Contributions are greatly appreciated. Check the
-[contribution guidelines ↗][href:contributing] for more information.
+## Documentation
 
-Please fork this repository and open a pull request to make grammar tweaks,
-add support for other subgrammars etc.
+Full documentation is available at
+[softbutterfly.gitlab.io/open-source/newrelic-sb-nrql-grammar][href:docs].
 
-## 👥 Contributors
+## Contributing
 
-See the list of contributors in our [contributors page ↗][href:contributors].
+Contributions are welcome. Read [CONTRIBUTING.md][href:contributing] and
+[CODE_OF_CONDUCT.md][href:code-of-conduct] before opening a merge request.
 
-## 📖 Code of Conduct
+## License
 
-> Please note that this project is published with a Code of Conduct for
-> collaborators. By participating in this project, you agree to abide by its
-> terms.
+Licensed under the Apache-2.0 License. See [LICENSE][href:license].
 
-For more information, please refer to the
-[Code of Conduct ↗][href:code_of_conduct].
-
-## 📜 License
-
-This project is licensed under the terms of the Apache-2.0 license. See the
-[LICENSE ↗][href:license] file.
-
-## ⚠️ Disclaimer
+## Disclaimer
 
 This project is not affiliated with or endorsed by New Relic, Inc.
-The NRQL grammar is provided as-is without any warranty of any kind.
 
-[href:dynova]: https://dynova.io
-[href:banner]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[href:gh:repository]: https://github.com/dynovaio/newrelic-sb-nrql-grammar.git
-[href:badge:language:lark]: https://img.shields.io/badge/Language-Lark-blue.svg?maxAge=2592000&style=flat-square
-[href:badge:language:nrql]: https://img.shields.io/badge/Language-NRQL-00ac69.svg?maxAge=2592000&style=flat-square
+[dynova:homepage]: https://dynova.io
+[repository:banner]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
+[repository:pipeline]: https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/badges/master/pipeline.svg
+[repository:commits]: https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/commits/master
+
+[pypi:package]: https://pypi.org/project/newrelic-sb-nrql-grammar/
+[pypi:badge:python]: https://img.shields.io/pypi/pyversions/newrelic-sb-nrql-grammar
+[pypi:badge:version]: https://img.shields.io/pypi/v/newrelic-sb-nrql-grammar
+[pypi:badge:downloads]: https://img.shields.io/pypi/dm/newrelic-sb-nrql-grammar
+[pypi:badge:license]: https://img.shields.io/pypi/l/newrelic-sb-nrql-grammar
+
+[codacy:grade]: https://app.codacy.com/project/badge/Grade/7fa6a8fefd9f44089256dc9657194bbd
+[codacy:coverage]: https://app.codacy.com/project/badge/Coverage/7fa6a8fefd9f44089256dc9657194bbd
+[codacy:dashboard]: https://app.codacy.com/gl/softbutterfly/newrelic-sb-nrql-grammar/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
+
+[href:lark-parser]: https://github.com/lark-parser/lark
 [href:nrql]: https://docs.newrelic.com/docs/nrql/get-started/introduction-nrql-new-relics-query-language/
-[href:gh:lark-parser]: https://github.com/lark-parser/lark
-[href:lark-parser-ide]: https://lark-parser.github.io/ide/
-[href:contributing]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/blob/master/CONTRIBUTING.md
-[href:contributors]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/graphs/contributors
-[href:changelog]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/blob/master/CHANGELOG.md
-[href:code_of_conduct]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/blob/master/CODE_OF_CONDUCT.md
-[href:license]: https://github.com/dynovaio/newrelic-sb-nrql-grammar/blob/master/LICENSE.txt
+[href:docs]: https://softbutterfly.gitlab.io/open-source/newrelic-sb-nrql-grammar
+[href:contributing]: ./CONTRIBUTING.md
+[href:code-of-conduct]: ./CODE_OF_CONDUCT.md
+[href:license]: https://gitlab.com/softbutterfly/open-source/newrelic-sb-nrql-grammar/-/blob/master/LICENSE
