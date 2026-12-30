@@ -1,4 +1,4 @@
-"""Canonical GA Lark grammars for New Relic Query Language (NRQL)."""
+"""Canonical Lark grammars for New Relic Query Language (NRQL)."""
 
 from __future__ import annotations
 
