@@ -264,7 +264,8 @@ release:tag:
     - git add pyproject.toml uv.lock src/newrelic_sb_nrql_grammar/__init__.py CHANGELOG.md
     - 'git commit -m "chore(release): v${VERSION}"'
     - git tag "v${VERSION}"
-    - git push origin "$CI_COMMIT_BRANCH" --tags
+    - git push origin "$CI_COMMIT_BRANCH"
+    - git push origin "v${VERSION}"
     - git fetch origin develop
     - git checkout -B develop origin/develop
     - git merge --ff-only "$CI_COMMIT_BRANCH" || git merge --no-edit "$CI_COMMIT_BRANCH"
