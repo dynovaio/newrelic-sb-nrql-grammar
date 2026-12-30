@@ -72,9 +72,9 @@ def test_public_snippets_fixture(nrql_ast_parser: Lark, fixtures_dir: Path) -> N
         nrql_ast_parser.parse(query, start="query_nrql")
 
 
-def test_ga_feature_matrix(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
-    cases = json.loads((fixtures_dir / "queries_ga_matrix.json").read_text(encoding="utf-8"))
-    assert len(cases) == 59
+def test_feature_matrix(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
+    cases = json.loads((fixtures_dir / "queries_matrix.json").read_text(encoding="utf-8"))
+    assert len(cases) == 60
     for case in cases:
         tree = nrql_ast_parser.parse(case["query"], start=case["entrypoint"])
         if "futureUnknownFunc" in case["query"]:

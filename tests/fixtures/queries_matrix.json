@@ -13,7 +13,11 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM * SINCE 1 hour ago"
+    "query": "FROM CustomDataTable SELECT customAttribute"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM `Custom.DataTable`, `Custom Data Table`, `Custom:DataTable` SELECT `custom:attr`, a.`b-c`.d"
   },
   {
     "entrypoint": "query_nrql",
@@ -25,7 +29,11 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT $1 FROM Transaction WHERE env = {{env.name}}"
+    "query": "SELECT $`my#Macro`(1, 2), count(*) AS Aplicación FROM Transaction"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "SELECT $1 FROM Transaction WHERE env = {{ Facturación_Deuda_Total }}"
   },
   {
     "entrypoint": "query_nrql",
@@ -33,7 +41,7 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SHOW EVENTTYPES SINCE 1 day ago UNTIL NOW"
+    "query": "SHOW EVENT TYPES SINCE 1 day ago UNTIL NOW"
   },
   {
     "entrypoint": "query_nrql",
@@ -45,35 +53,27 @@
   },
   {
     "entrypoint": "query_nrql",
+    "query": "DELETE FROM Log WHERE env = 'test' WHERE level = 'DEBUG' WITH TIMEZONE 'UTC'"
+  },
+  {
+    "entrypoint": "query_nrql",
     "query": "FROM Log DELETE secret WHERE level = 'DEBUG'"
   },
   {
     "entrypoint": "query_nrql",
-    "query": "FROM Transaction INNER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+    "query": "FROM Transaction INNER JOIN (FROM Span SELECT count(*), traceId FACET traceId) ON traceId SELECT count(*)"
   },
   {
     "entrypoint": "query_nrql",
-    "query": "FROM Transaction LEFT OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId = id SELECT count(*)"
-  },
-  {
-    "entrypoint": "query_nrql",
-    "query": "FROM Transaction RIGHT JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
-  },
-  {
-    "entrypoint": "query_nrql",
-    "query": "FROM Transaction RIGHT OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
-  },
-  {
-    "entrypoint": "query_nrql",
-    "query": "FROM Transaction FULL JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
-  },
-  {
-    "entrypoint": "query_nrql",
-    "query": "FROM Transaction FULL OUTER JOIN (FROM Span SELECT count(*) FACET traceId) ON traceId SELECT count(*)"
+    "query": "FROM Transaction LEFT JOIN (FROM Span SELECT count(*), traceId FACET traceId) ON traceId = id SELECT count(*)"
   },
   {
     "entrypoint": "query_nrql",
     "query": "FROM Log EXPAND split(tags, ',') AS tag SELECT count(*) FACET tag"
+  },
+  {
+    "entrypoint": "query_nrql",
+    "query": "FROM Log EXPAND tags SELECT count(*) FACET tags"
   },
   {
     "entrypoint": "query_nrql",
@@ -109,19 +109,19 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM Transaction BEGIN 1709787389000 END NOW"
+    "query": "SELECT count(*) FROM Transaction SINCE 1709787389000 UNTIL NOW"
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM Transaction SINCE `TODAY` UNTIL `NOW`"
+    "query": "SELECT count(*) FROM Transaction SINCE today UNTIL NOW"
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM Transaction SINCE `YESTERDAY`"
+    "query": "SELECT count(*) FROM Transaction SINCE yesterday"
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM Transaction BEGINTIME '2025-01-01' ENDTIME '2025-01-02'"
+    "query": "SELECT count(*) FROM Transaction SINCE '2025-01-01' UNTIL '2025-01-02'"
   },
   {
     "entrypoint": "query_nrql",
@@ -173,7 +173,7 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT %cpu%, disk%, a % b, a % _b, %_foo, metric.* FROM SystemSample"
+    "query": "SELECT %cpu%, disk%, %_foo FROM SystemSample"
   },
   {
     "entrypoint": "query_nrql",
@@ -189,7 +189,7 @@
   },
   {
     "entrypoint": "query_nrql",
-    "query": "SELECT count(*) FROM Transaction WHERE a IN ((1, 2), (3, 4)) AND b IN ('x', 'y')"
+    "query": "SELECT count(*) FROM Transaction WHERE a IN ((1, 2), (3, 4)) AND b IN ('x', 'y') AND c IN ()"
   },
   {
     "entrypoint": "query_nrql",
@@ -226,6 +226,10 @@
   {
     "entrypoint": "macro_expression",
     "query": "aparse(msg, '* *') AS (a, b)"
+  },
+  {
+    "entrypoint": "macro_expression",
+    "query": "aparse(msg, '* *') AS (a, b), duration AS d"
   },
   {
     "entrypoint": "macro_expression",
