@@ -55,6 +55,36 @@ def _load_jsonl_records(path: Path) -> list[tuple[str, str]]:
     return records
 
 
+def _load_normalized_corpus(
+    corpus_path: Path, valid_jsonl: Path
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]]]:
+    valid_queries = _load_jsonl_records(valid_jsonl)
+    invalid_jsonl = corpus_path / "invalid_queries.jsonl"
+    invalid_queries = _load_jsonl_records(invalid_jsonl) if invalid_jsonl.is_file() else []
+    workbooks_dir = corpus_path / "workbooks"
+    workbooks = (
+        [(wb_file.name, wb_file.read_text(encoding="utf-8")) for wb_file in sorted(workbooks_dir.glob("*.nrql"))]
+        if workbooks_dir.is_dir()
+        else []
+    )
+    return valid_queries, invalid_queries, workbooks
+
+
+def _load_raw_corpus(
+    corpus_path: Path,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]]]:
+    workbooks = [
+        (str(nrql_file.relative_to(corpus_path)), nrql_file.read_text(encoding="utf-8"))
+        for nrql_file in sorted(corpus_path.rglob("*.nrql"))
+    ]
+    valid_queries = [
+        (f"{json_file.relative_to(corpus_path)}#{idx}", query)
+        for json_file in sorted(corpus_path.rglob("*.json"))
+        for idx, query in enumerate(_extract_json_queries(json.loads(json_file.read_text(encoding="utf-8"))), 1)
+    ]
+    return valid_queries, [], workbooks
+
+
 def load_external_corpus(corpus_path: Path) -> ExternalCorpus:
     """Load an external NRQL corpus in either normalized JSONL or raw directory layout.
 
@@ -62,32 +92,14 @@ def load_external_corpus(corpus_path: Path) -> ExternalCorpus:
         pytest.UsageError: If ``corpus_path`` does not exist, is not a directory,
             or contains no discoverable NRQL queries or workbooks.
     """
-    if not corpus_path.exists() or not corpus_path.is_dir():
+    if not corpus_path.is_dir():
         raise pytest.UsageError(f"Corpus directory does not exist or is not a directory: {corpus_path}")
-
-    valid_queries: list[tuple[str, str]] = []
-    invalid_queries: list[tuple[str, str]] = []
-    workbooks: list[tuple[str, str]] = []
 
     valid_jsonl = corpus_path / "valid_queries.jsonl"
     if valid_jsonl.is_file():
-        valid_queries.extend(_load_jsonl_records(valid_jsonl))
-        invalid_jsonl = corpus_path / "invalid_queries.jsonl"
-        if invalid_jsonl.is_file():
-            invalid_queries.extend(_load_jsonl_records(invalid_jsonl))
-        workbooks_dir = corpus_path / "workbooks"
-        if workbooks_dir.is_dir():
-            for wb_file in sorted(workbooks_dir.glob("*.nrql")):
-                workbooks.append((wb_file.name, wb_file.read_text(encoding="utf-8")))
+        valid_queries, invalid_queries, workbooks = _load_normalized_corpus(corpus_path, valid_jsonl)
     else:
-        for nrql_file in sorted(corpus_path.rglob("*.nrql")):
-            rel = str(nrql_file.relative_to(corpus_path))
-            workbooks.append((rel, nrql_file.read_text(encoding="utf-8")))
-        for json_file in sorted(corpus_path.rglob("*.json")):
-            rel = str(json_file.relative_to(corpus_path))
-            data = json.loads(json_file.read_text(encoding="utf-8"))
-            for idx, q in enumerate(_extract_json_queries(data), 1):
-                valid_queries.append((f"{rel}#{idx}", q))
+        valid_queries, invalid_queries, workbooks = _load_raw_corpus(corpus_path)
 
     if not (valid_queries or invalid_queries or workbooks):
         raise pytest.UsageError(f"No NRQL queries or workbooks found in corpus directory: {corpus_path}")
