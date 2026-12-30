@@ -1,16 +1,16 @@
 // lark-lint: parser=lalr, start=start|query_nrql|macro_expression|evaluable
 //
-// NRQL (New Relic Query Language) — Canonical GA Grammar for Lark (LALR(1))
+// NRQL (New Relic Query Language) — Canonical Grammar for Lark (LALR(1))
 // =========================================================================
-// Contract C1 for the SoftButterfly / Dynova NRQL ecosystem:
-// - Strictly General Availability (GA) NRQL syntax (no Beta feature flags,
+// Contract C1 for the Dynova NRQL ecosystem:
+// - Strictly public NRQL syntax (no Beta feature flags,
 // no undocumented internal directives RAW / NOCACHE / NR_FEATURES / NOOP).
 // - Dual CST/AST compatible:
 // * AST/LSP: propagate_positions=True, maybe_placeholders=False
 // * Formatter CST: keep_all_tokens=True, propagate_positions=True,
 // lexer_callbacks={"SINGLE_LINE_COMMENT": ..., "MULTI_LINE_COMMENT": ...}
 // - Entrypoints: start, query_nrql, macro_expression, evaluable.
-// - Hybrid function strategy: all GA functions + official documented aliases
+// - Hybrid function strategy: all documented functions + official aliases
 // are modeled explicitly (and partitioned as function_keyword), while
 // unknown_function_call accepts uncataloged identifiers/clause_soft_keywords
 // with zero LALR(1) conflicts.
@@ -32,34 +32,41 @@ query_nrql : query_show
 evaluable : or_expression
 
 macro_expression : paren_projections
-                 | macro_item (COMMA macro_item)*
+                 | aliased_projections
+                 | macro_bindings
                  | OPEN_PAREN function_filter CLOSE_PAREN
 
-macro_item : or_expression (AS macro_alias)?
+macro_bindings : macro_tuple_bind (COMMA variable_bind)*
+               | macro_single_bind COMMA macro_bindings_tail
 
-macro_alias : label
-            | OPEN_PAREN bind_identifier_list CLOSE_PAREN
+macro_bindings_tail : macro_tuple_bind (COMMA variable_bind)*
+                    | macro_single_bind (COMMA macro_bindings_tail)?
+
+macro_tuple_bind : or_expression AS OPEN_PAREN bind_identifier_list CLOSE_PAREN
+                 | OPEN_PAREN function_filter CLOSE_PAREN AS variable_bind_target
+
+macro_single_bind : or_expression AS compound_identifier
 
 // ===========================================================================
 // Top-level Query Variants
 // ===========================================================================
 
-// SHOW EVENT TYPES / SHOW EVENTTYPES [SINCE ...] [UNTIL ...]
-query_show : clause_show clause_show_filter*
+// SHOW EVENT TYPES [SINCE ...] [UNTIL ...]
+query_show : clause_show show_time_window?
 
-clause_show : SHOW (EVENTTYPES | EVENT TYPES)
+clause_show : SHOW EVENT TYPES
 
-clause_show_filter : clause_since
-                   | clause_until
+show_time_window : clause_since clause_until?
+                 | clause_until clause_since?
 
 // DELETE [attrs] FROM events [filters]  |  FROM events DELETE [attrs] [filters]
-query_delete : DELETE delete_identifier_list? FROM event_type_list delete_filter*
-             | FROM event_type_list DELETE delete_identifier_list? delete_filter*
+query_delete : DELETE delete_identifier_list? FROM event_type_list delete_filters?
+             | FROM event_type_list DELETE delete_identifier_list? delete_filters?
 
 delete_identifier_list : any_identifier (COMMA any_identifier)*
 
-delete_filter : clause_where
-              | clause_timezone
+delete_filters : clause_where+ (clause_timezone clause_where*)?
+               | clause_timezone clause_where*
 
 // SELECT ... [FROM ...]  |  FROM ... SELECT ...
 query_select : bindings_block? clause_select bindings_block? select_from_tail?
@@ -95,10 +102,13 @@ clause_with : WITH variable_bind (COMMA variable_bind)*
 
 clause_expand : EXPAND expand_bind (COMMA expand_bind)*
 
-expand_bind : or_expression (AS variable_bind_target)?
-            | OPEN_PAREN function_filter CLOSE_PAREN (AS variable_bind_target)?
+expand_bind : identifier
+            | named_substitution
+            | or_expression AS variable_bind_target
+            | OPEN_PAREN function_filter CLOSE_PAREN AS variable_bind_target
 
-variable_bind : or_expression (AS variable_bind_target)?
+variable_bind : named_substitution
+              | or_expression AS variable_bind_target
               | OPEN_PAREN function_filter CLOSE_PAREN AS variable_bind_target
 
 variable_bind_target : any_identifier
@@ -134,24 +144,28 @@ aliased_projection : or_expression (AS label)?
 
 clause_from : FROM from_source
 
-from_source : STAR                 -> from_wildcard
-            | virtual_event_type   -> from_subquery
+from_source : virtual_event_type   -> from_subquery
             | external_data_source -> from_external_source
             | event_type_list      -> from_event_types
 
-external_data_source : function_call_expression
+external_data_source : LOOKUP OPEN_PAREN lookup_table_arg CLOSE_PAREN -> function_call_lookup
+
+lookup_table_arg : event_type_identifier
+                 | string
+                 | named_substitution
 
 event_type_list : event_type (COMMA event_type)*
 
-event_type : any_identifier
-           | substitution
+event_type : event_type_identifier
+           | named_substitution
 
-clause_join : join_type? JOIN subselect ON or_expression
+clause_join : join_type? JOIN subselect ON join_condition
 
-join_type : LEFT OUTER?  -> left_join
-          | RIGHT OUTER? -> right_join
-          | INNER        -> inner_join
-          | FULL OUTER?  -> full_join
+join_type : LEFT  -> left_join
+          | INNER -> inner_join
+
+join_condition : arithmetic_expression EQUAL any_identifier -> join_on_equals
+               | any_identifier                             -> join_on_key
 
 select_filters : select_non_facet_seq
                | select_after_facet
@@ -215,9 +229,9 @@ clause_with_or_metric : WITH METRIC_FORMAT (string | substitution) -> nested_met
 
 clause_where : WHERE or_expression
 
-clause_since : (SINCE | BEGIN | BEGINTIME) time_expression
+clause_since : SINCE time_expression
 
-clause_until : (UNTIL | END | ENDTIME) time_expression
+clause_until : UNTIL time_expression
 
 clause_compare_with : COMPARE WITH duration AGO
 
@@ -265,8 +279,7 @@ slide_by_arg : MAX          -> slide_by_max
 
 clause_predict : PREDICT predict_model? predict_by? predict_using?
 
-predict_model : special_function_call
-              | categorized_function_call
+predict_model : HOLTWINTERS OPEN_PAREN keyword_args? CLOSE_PAREN -> function_call_holtwinters
               | AUTO
 
 predict_by : BY (duration | AUTO)
@@ -277,20 +290,18 @@ predict_using : USING (duration | AUTO)
 // Time Expressions & Durations
 // ===========================================================================
 
-time_expression : duration AGO                         -> time_duration_ago
-                | relative_day (AT string)?            -> time_relative_day
-                | (LAST | THIS) time_unit (AT string)? -> time_relative_period
-                | (NOW | BACKTICK_NOW)                 -> time_now
-                | UNSIGNED_INT                         -> time_epoch
-                | string                               -> time_string
-                | substitution                         -> time_substitution
+time_expression : duration AGO                                  -> time_duration_ago
+                | relative_day (AT string)?                     -> time_relative_day
+                | (LAST | THIS) time_unit_singular (AT string)? -> time_relative_period
+                | NOW                                           -> time_now
+                | UNSIGNED_INT                                  -> time_epoch
+                | string                                        -> time_string
+                | template_variable                             -> time_substitution
 
 duration : UNSIGNED_INT? time_unit
 
 relative_day : TODAY
-             | BACKTICK_TODAY
              | YESTERDAY
-             | BACKTICK_YESTERDAY
              | MONDAY
              | TUESDAY
              | WEDNESDAY
@@ -299,24 +310,28 @@ relative_day : TODAY
              | SATURDAY
              | SUNDAY
 
-time_unit : MILLISECOND
-          | MILLISECONDS
-          | SECOND
-          | SECONDS
-          | MINUTE
-          | MINUTES
-          | HOUR
-          | HOURS
-          | DAY
-          | DAYS
-          | WEEK
-          | WEEKS
-          | MONTH
-          | MONTHS
-          | QUARTER
-          | QUARTERS
-          | YEAR
-          | YEARS
+time_unit : time_unit_singular
+          | time_unit_plural
+
+time_unit_singular : MILLISECOND
+                   | SECOND
+                   | MINUTE
+                   | HOUR
+                   | DAY
+                   | WEEK
+                   | MONTH
+                   | QUARTER
+                   | YEAR
+
+time_unit_plural : MILLISECONDS
+                 | SECONDS
+                 | MINUTES
+                 | HOURS
+                 | DAYS
+                 | WEEKS
+                 | MONTHS
+                 | QUARTERS
+                 | YEARS
 
 // ===========================================================================
 // Expressions & Precedence (NOT > AND > OR; non-chaining comparisons)
@@ -373,7 +388,6 @@ rlike_rhs : string
 
 ?atom : numeric_literal
       | string
-      | REGEX                                -> regex_literal
       | boolean_literal
       | NULL                                 -> null_literal
       | wildcard_identifier
@@ -387,13 +401,15 @@ rlike_rhs : string
       | OPEN_PAREN or_expression CLOSE_PAREN -> parenthesized_expression
 
 // ===========================================================================
-// Sets, Tuples, and GA Literals
+// Sets, Tuples, and Literals
 // ===========================================================================
 
-value_list : (value_item (COMMA value_item)*)?
+value_list : non_empty_value_list?
 
-value_item : OPEN_PAREN CLOSE_PAREN                                -> tuple_empty
-           | OPEN_PAREN or_expression COMMA value_list CLOSE_PAREN -> tuple_value
+non_empty_value_list : value_item (COMMA value_item)*
+
+value_item : OPEN_PAREN CLOSE_PAREN                                          -> tuple_empty
+           | OPEN_PAREN or_expression COMMA non_empty_value_list CLOSE_PAREN -> tuple_value
            | or_expression
 
 literal : map_literal
@@ -431,77 +447,43 @@ string : STRING
 any_identifier : compound_identifier
                | identifier
 
-compound_identifier : identifier (DOT identifier | DOT STAR | DOT_INT)+
+compound_identifier : identifier (DOT identifier | DOT_INT)+
+
+event_type_identifier : IDENTIFIER
+                      | BACKTICK_IDENTIFIER
+                      | function_keyword
+                      | clause_soft_keyword
 
 identifier : IDENTIFIER
+           | UNICODE_IDENTIFIER
            | BACKTICK_IDENTIFIER
            | function_keyword
            | clause_soft_keyword
 
-wildcard_identifier : PERCENT UNDERSCORE* (wildcard_part (PERCENT UNDERSCORE* wildcard_part)* PERCENT?)?
-                    | identifier (PERCENT UNDERSCORE* wildcard_part)+ PERCENT?
-                    | identifier PERCENT UNDERSCORE*
-
-wildcard_part : IDENTIFIER
-              | BACKTICK_IDENTIFIER
-              | function_keyword
-              | wildcard_soft_keyword
-
-wildcard_soft_keyword : AUTO
-                      | EVENT
-                      | EVENTTYPES
-                      | LAST
-                      | METRIC_FORMAT
-                      | NOW
-                      | SHOW
-                      | SLIDE
-                      | THIS
-                      | TIMEZONE
-                      | TODAY
-                      | TYPES
-                      | USING
-                      | YESTERDAY
-                      | MONDAY
-                      | TUESDAY
-                      | WEDNESDAY
-                      | THURSDAY
-                      | FRIDAY
-                      | SATURDAY
-                      | SUNDAY
-                      | MILLISECOND
-                      | MILLISECONDS
-                      | SECOND
-                      | SECONDS
-                      | MINUTE
-                      | MINUTES
-                      | HOUR
-                      | HOURS
-                      | DAY
-                      | DAYS
-                      | WEEK
-                      | WEEKS
-                      | MONTH
-                      | MONTHS
-                      | QUARTER
-                      | QUARTERS
-                      | YEAR
-                      | YEARS
+wildcard_identifier : WILDCARD_IDENTIFIER
 
 label : identifier
       | string
 
-substitution : template_variable
-             | macro_call
+substitution : named_substitution
              | macro_param
 
-template_variable : TEMPLATE_OPEN any_identifier TEMPLATE_CLOSE
+named_substitution : template_variable
+                   | macro_call
 
-macro_call : DOLLAR identifier (OPEN_PAREN positional_args CLOSE_PAREN)?
+template_variable : TEMPLATE_OPEN template_variable_name TEMPLATE_CLOSE
 
-macro_param : DOLLAR UNSIGNED_INT
+template_variable_name : IDENTIFIER
+                       | UNICODE_IDENTIFIER
+                       | function_keyword
+                       | clause_soft_keyword
+
+macro_call : MACRO_IDENT (OPEN_PAREN positional_args CLOSE_PAREN)?
+
+macro_param : MACRO_PARAM
 
 // ===========================================================================
-// Function Calls (Hybrid GA + unknown_function_call, 0 LALR(1) conflicts)
+// Function Calls (Hybrid + unknown_function_call, 0 LALR(1) conflicts)
 // ===========================================================================
 
 function_call_expression : special_function_call
@@ -512,13 +494,12 @@ function_call_expression : special_function_call
 special_function_call : APDEX OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_apdex
                       | CARDINALITY OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_cardinality
                       | CASES OPEN_PAREN function_args? CLOSE_PAREN         -> function_call_cases
+                      | COUNT OPEN_PAREN count_function_args? CLOSE_PAREN   -> function_call_count
                       | DIMENSIONS OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_dimensions
                       | FILTER OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_filter
                       | FUNNEL OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_funnel
                       | HISTOGRAM OPEN_PAREN function_args? CLOSE_PAREN     -> function_call_histogram
-                      | HOLTWINTERS OPEN_PAREN function_args? CLOSE_PAREN   -> function_call_holtwinters
                       | LATESTRATE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_latestrate
-                      | LOOKUP OPEN_PAREN function_args? CLOSE_PAREN        -> function_call_lookup
                       | PERCENTAGE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_percentage
                       | PERCENTILE OPEN_PAREN function_args? CLOSE_PAREN    -> function_call_percentile
                       | PREDICTLINEAR OPEN_PAREN function_args? CLOSE_PAREN -> function_call_predict_linear
@@ -545,16 +526,17 @@ categorized_function_call : aggregating_function_name OPEN_PAREN function_args? 
 unknown_function_call : unknown_function_name OPEN_PAREN function_args? CLOSE_PAREN
 
 unknown_function_name : IDENTIFIER
+                      | UNICODE_IDENTIFIER
                       | BACKTICK_IDENTIFIER
                       | clause_soft_keyword
 
-function_args : STAR -> function_args_wildcard
-              | function_arg (COMMA function_arg)*
+count_function_args : STAR -> function_args_wildcard
+                    | function_args
 
-function_arg : duration_strict
-             | function_filter
-             | keyword_arg
-             | or_expression (AS label)?
+function_args : positional_arg (COMMA function_args)?
+              | keyword_args
+
+keyword_args : keyword_arg (COMMA keyword_arg)*
 
 duration_strict : UNSIGNED_INT time_unit
 
@@ -569,6 +551,7 @@ keyword_arg_value : duration_strict
 positional_args : positional_arg (COMMA positional_arg)*
 
 positional_arg : duration_strict
+               | REGEX -> regex_literal
                | function_filter
                | or_expression (AS label)?
 
@@ -585,6 +568,7 @@ function_keyword : special_function_name
 special_function_name : APDEX
                       | CARDINALITY
                       | CASES
+                      | COUNT
                       | DIMENSIONS
                       | FILTER
                       | FUNNEL
@@ -612,7 +596,6 @@ aggregating_function_name : AGGREGATIONENDTIME
                           | BUCKETPERCENTILE
                           | BYTECOUNTESTIMATE
                           | CDFPERCENTAGE
-                          | COUNT
                           | DERIVATIVE
                           | EARLIEST
                           | GETCDFCOUNT
@@ -692,7 +675,6 @@ utility_function_name : ACCOUNTID
 // Non-function non-reserved keywords (strictly disjoint from function_keyword)
 clause_soft_keyword : AUTO
                     | EVENT
-                    | EVENTTYPES
                     | EXPAND
                     | LAST
                     | METRIC_FORMAT
@@ -759,13 +741,9 @@ COMMA : ","
 
 COLON : ":"
 
-DOLLAR : "$"
-
 STAR : "*"
 
 SLASH : "/"
-
-PERCENT : "%"
 
 PLUS : "+"
 
@@ -797,10 +775,6 @@ ASC : "ASC"i
 
 AT : "AT"i
 
-BEGIN : "BEGIN"i
-
-BEGINTIME : "BEGINTIME"i
-
 BY : "BY"i
 
 COMPARE : "COMPARE"i
@@ -809,10 +783,6 @@ DELETE : "DELETE"i
 
 DESC : "DESC"i
 
-END : "END"i
-
-ENDTIME : "ENDTIME"i
-
 EXTRAPOLATE : "EXTRAPOLATE"i
 
 FACET : "FACET"i
@@ -820,8 +790,6 @@ FACET : "FACET"i
 FALSE : "FALSE"i
 
 FROM : "FROM"i
-
-FULL : "FULL"i
 
 IN : "IN"i
 
@@ -847,10 +815,6 @@ ON : "ON"i
 
 OR : "OR"i
 
-OUTER : "OUTER"i
-
-RIGHT : "RIGHT"i
-
 RLIKE : "RLIKE"i
 
 SELECT : "SELECT"i
@@ -874,8 +838,6 @@ WITH : "WITH"i
 AUTO : "AUTO"i
 
 EVENT : "EVENT"i
-
-EVENTTYPES : "EVENTTYPES"i
 
 EXPAND : "EXPAND"i
 
@@ -1174,23 +1136,23 @@ REGEX.2 : /r'(?:\\'|[^'\r\n])*'/
 
 STRING : /'(?:\\.|[^'\\\r\n])*'/
 
-BACKTICK_NOW.2 : /`now`/i
-
-BACKTICK_TODAY.2 : /`today`/i
-
-BACKTICK_YESTERDAY.2 : /`yesterday`/i
-
 FLOAT.2 : /[0-9](?:[0-9_]*[0-9])?\.[0-9](?:[0-9_]*[0-9])?(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?|[0-9](?:[0-9_]*[0-9])?[eE][+-]?[0-9](?:[0-9_]*[0-9])?/
 
 DOT_INT.2 : /\.[0-9](?:[0-9_]*[0-9])?/
 
 UNSIGNED_INT : /[0-9](?:[0-9_]*[0-9])?/
 
-UNDERSCORE : "_"
+MACRO_PARAM.2 : /\$[1-9][0-9]*/
+
+MACRO_IDENT.2 : /\$(?:[a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9_]*|`(?:\\.|[^`\\\r\n])+`)/
+
+WILDCARD_IDENTIFIER.2 : /(?:%[a-zA-ZÀ-ÿ0-9_%]*|[a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9_]*%[a-zA-ZÀ-ÿ0-9_%]*)/
 
 BACKTICK_IDENTIFIER : /`(?:\\.|[^`\\\r\n])+`/
 
-IDENTIFIER : /[a-zA-ZÀ-ÿ][a-zA-ZÀ-ÿ0-9_]*/
+IDENTIFIER : /[a-zA-Z][a-zA-Z0-9_]*/
+
+UNICODE_IDENTIFIER : /[a-zA-ZÀ-ÿ][a-zA-Z0-9_]*[À-ÿ][a-zA-ZÀ-ÿ0-9_]*|[À-ÿ][a-zA-ZÀ-ÿ0-9_]*/
 
 // ===========================================================================
 // Lexer Rules — Whitespace & Comments (isolated for lexer_callbacks)
