@@ -4,8 +4,7 @@
 
 **New Relic NRQL Grammar** (`newrelic-sb-nrql-grammar`) is a
 zero-runtime-dependency Python data/specification package distributing the
-canonical **General Availability (GA)** Lark `LALR(1)` grammars for New Relic
-Query Language (NRQL):
+canonical Lark `LALR(1)` grammars for New Relic Query Language (NRQL):
 
 - `src/newrelic_sb_nrql_grammar/grammars/nrql.lark` (single-query canonical
   grammar)

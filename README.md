@@ -11,10 +11,9 @@
 
 # New Relic NRQL Grammar
 
-Canonical **General Availability (GA)** [Lark][href:lark-parser] `LALR(1)`
-grammars for the New Relic Query Language ([NRQL][href:nrql]), packaged as a
-lightweight, **zero-runtime-dependency** Python library for the SoftButterfly /
-Dynova NRQL ecosystem.
+Canonical [Lark][href:lark-parser] `LALR(1)` grammars for the New Relic Query
+Language ([NRQL][href:nrql]), packaged as a lightweight,
+**zero-runtime-dependency** Python library for the Dynova NRQL ecosystem.
 
 ## Features
 
@@ -26,7 +25,7 @@ Dynova NRQL ecosystem.
   (`maybe_placeholders=False`) and lossless formatters (`keep_all_tokens=True`
   plus `lexer_callbacks`).
 - **Two packaged grammars**:
-  - `nrql.lark`: single-query GA grammar (`start`, `query_nrql`,
+  - `nrql.lark`: single-query grammar (`start`, `query_nrql`,
     `macro_expression`, `evaluable`).
   - `nrql_script.lark`: multi-query workbook grammar composing `.nrql` with `;`
     and `###` delimiters.
