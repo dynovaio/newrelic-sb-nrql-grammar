@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2 (2026-12-30)
+
+### Bug Fixes
+
+- **grammar**: tighten NRQL clause, expression, and lexical rules
+
 ## v0.1.1 (2026-12-30)
 
 ### Bug Fixes

@@ -11,7 +11,7 @@ from newrelic_sb_nrql_grammar.api import (
     load_grammar_text,
 )
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = [
     "GRAMMAR_ENTRYPOINTS",
