@@ -134,5 +134,187 @@
   {
     "name": "Internal DELETE RAW",
     "query": "DELETE FROM Log WHERE env = 'test' RAW"
+  },
+  {
+    "name": "Legacy SHOW EVENT TYPES BEGIN",
+    "query": "SHOW EVENT TYPES BEGIN 1 day ago"
+  },
+  {
+    "name": "Legacy BEGINTIME",
+    "query": "SELECT * FROM Log BEGINTIME NOW"
+  },
+  {
+    "name": "Legacy ENDTIME",
+    "query": "SELECT * FROM Log ENDTIME NOW"
+  },
+  {
+    "name": "Legacy END",
+    "query": "SELECT * FROM Log BEGIN 1 hour ago END NOW"
+  },
+  {
+    "name": "Repeated SINCE in SHOW EVENT TYPES",
+    "query": "SHOW EVENT TYPES SINCE 1 day ago SINCE 2 days ago"
+  },
+  {
+    "name": "Repeated UNTIL in SHOW EVENT TYPES",
+    "query": "SHOW EVENT TYPES UNTIL NOW UNTIL yesterday"
+  },
+  {
+    "name": "Plural unit in THIS",
+    "query": "SELECT count(*) FROM Log SINCE THIS hours"
+  },
+  {
+    "name": "Plural unit in LAST",
+    "query": "SELECT count(*) FROM Log SINCE LAST minutes"
+  },
+  {
+    "name": "Macro in SINCE",
+    "query": "SELECT count(*) FROM Log SINCE $foo"
+  },
+  {
+    "name": "Macro param in UNTIL",
+    "query": "SELECT count(*) FROM Log UNTIL $1"
+  },
+  {
+    "name": "Backtick today",
+    "query": "SELECT count(*) FROM Log SINCE `today`"
+  },
+  {
+    "name": "Backtick now",
+    "query": "SELECT count(*) FROM Log UNTIL `now`"
+  },
+  {
+    "name": "Backtick yesterday",
+    "query": "SELECT count(*) FROM Log SINCE `yesterday`"
+  },
+  {
+    "name": "Legacy RIGHT JOIN",
+    "query": "FROM Transaction RIGHT JOIN (FROM Span SELECT count(*), traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "name": "Legacy FULL OUTER JOIN",
+    "query": "FROM Transaction FULL OUTER JOIN (FROM Span SELECT count(*), traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "name": "Legacy LEFT OUTER JOIN",
+    "query": "FROM Transaction LEFT OUTER JOIN (FROM Span SELECT count(*), traceId) ON traceId SELECT count(*)"
+  },
+  {
+    "name": "Non-identifier JOIN ON NULL",
+    "query": "FROM Transaction JOIN (FROM Span SELECT count(*), traceId) ON NULL SELECT count(*)"
+  },
+  {
+    "name": "Unquoted dotted event type",
+    "query": "FROM Custom.DataTable SELECT *"
+  },
+  {
+    "name": "Unquoted colon event type",
+    "query": "FROM Custom:DataTable SELECT *"
+  },
+  {
+    "name": "Unquoted unicode event type",
+    "query": "FROM Camión SELECT *"
+  },
+  {
+    "name": "Unquoted leading-digit event type",
+    "query": "FROM 123Table SELECT *"
+  },
+  {
+    "name": "Repeated WITH TIMEZONE in DELETE",
+    "query": "DELETE FROM Log WHERE env = 'test' WITH TIMEZONE 'UTC' WITH TIMEZONE 'UTC'"
+  },
+  {
+    "name": "REGEX in arithmetic expression",
+    "query": "SELECT r'abc' + 1 FROM Log"
+  },
+  {
+    "name": "WITH without AS alias",
+    "query": "WITH 1 + 1 SELECT * FROM Log"
+  },
+  {
+    "name": "EXPAND NULL without AS",
+    "query": "FROM Log EXPAND NULL SELECT *"
+  },
+  {
+    "name": "EXPAND filter without AS",
+    "query": "FROM Log EXPAND (WHERE a = 1) SELECT *"
+  },
+  {
+    "name": "Wildcard DOT STAR in attribute",
+    "query": "SELECT metric.* FROM Metric"
+  },
+  {
+    "name": "FROM wildcard",
+    "query": "SELECT * FROM *"
+  },
+  {
+    "name": "Arbitrary function in FROM",
+    "query": "FROM count(*) SELECT *"
+  },
+  {
+    "name": "lookup() in SELECT expression",
+    "query": "SELECT lookup(t) FROM Log"
+  },
+  {
+    "name": "holtWinters() in SELECT expression",
+    "query": "SELECT holtWinters(x) FROM Log"
+  },
+  {
+    "name": "Arbitrary function in PREDICT",
+    "query": "SELECT count(*) FROM Log TIMESERIES PREDICT count(*)"
+  },
+  {
+    "name": "Wildcard arg in non-count function",
+    "query": "SELECT sqrt(*) FROM Log"
+  },
+  {
+    "name": "Keyword arg before positional arg",
+    "query": "SELECT apdex(t: 0.5, duration) FROM Transaction"
+  },
+  {
+    "name": "Trailing comma in tuple",
+    "query": "SELECT count(*) FROM Log WHERE a IN (1,)"
+  },
+  {
+    "name": "Macro param in FROM",
+    "query": "FROM $1 SELECT *"
+  },
+  {
+    "name": "Macro param in WITH",
+    "query": "WITH $1 SELECT * FROM Log"
+  },
+  {
+    "name": "Macro param in EXPAND",
+    "query": "FROM Log EXPAND $1 SELECT *"
+  },
+  {
+    "name": "Zero-indexed macro param $0",
+    "query": "SELECT $0 FROM Log"
+  },
+  {
+    "name": "Space after dollar in macro",
+    "query": "SELECT $ foo FROM Log"
+  },
+  {
+    "name": "Dotted template variable",
+    "query": "SELECT {{ a.0 }} FROM Log"
+  },
+  {
+    "name": "Backtick template variable",
+    "query": "SELECT {{ `env` }} FROM Log"
+  },
+  {
+    "name": "Space inside wildcard identifier",
+    "query": "SELECT a % _b FROM Log"
+  },
+  {
+    "name": "Macro expression tuple bind mixed with trailing bare projection",
+    "entrypoint": "macro_expression",
+    "query": "aparse(msg, '* *') AS (a, b), x"
+  },
+  {
+    "name": "Macro expression leading bare projection mixed with tuple bind",
+    "entrypoint": "macro_expression",
+    "query": "x, aparse(msg, '* *') AS (a, b)"
   }
 ]

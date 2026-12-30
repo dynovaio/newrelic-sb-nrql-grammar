@@ -3,7 +3,7 @@ extends:
   - ./_site/site.yml
 project:
   title: New Relic NRQL Grammar
-  description: Canonical GA Lark grammars for New Relic Query Language (NRQL).
+  description: Canonical Lark grammars for New Relic Query Language (NRQL).
   thumbnail: ./_static/images/thumbnail.png
   exclude:
     - _build

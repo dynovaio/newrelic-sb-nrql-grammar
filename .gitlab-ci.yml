@@ -247,8 +247,8 @@ release:tag:
         echo "Error: GITLAB_TOKEN or GLAB_TOKEN must be configured with write_repository scope."
         exit 1
       fi
-    - git config user.name "${GITLAB_USER_NAME:-SoftButterfly Release Bot}"
-    - git config user.email "${GITLAB_USER_EMAIL:-dev@softbutterfly.io}"
+    - git config user.name "${GITLAB_USER_NAME:-Dynova Release Bot}"
+    - git config user.email "${GITLAB_USER_EMAIL:-dev@dynova.io}"
     - git remote set-url origin "https://gitlab-ci-token:${PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
     - git checkout -B "$CI_COMMIT_BRANCH" "$CI_COMMIT_SHA"
   script:

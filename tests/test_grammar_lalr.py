@@ -72,9 +72,9 @@ def test_public_snippets_fixture(nrql_ast_parser: Lark, fixtures_dir: Path) -> N
         nrql_ast_parser.parse(query, start="query_nrql")
 
 
-def test_ga_feature_matrix(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
-    cases = json.loads((fixtures_dir / "queries_ga_matrix.json").read_text(encoding="utf-8"))
-    assert len(cases) == 59
+def test_feature_matrix(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
+    cases = json.loads((fixtures_dir / "queries_matrix.json").read_text(encoding="utf-8"))
+    assert len(cases) == 60
     for case in cases:
         tree = nrql_ast_parser.parse(case["query"], start=case["entrypoint"])
         if "futureUnknownFunc" in case["query"]:
@@ -83,10 +83,10 @@ def test_ga_feature_matrix(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
 
 def test_negative_cases_rejected(nrql_ast_parser: Lark, fixtures_dir: Path) -> None:
     cases = json.loads((fixtures_dir / "queries_negative.json").read_text(encoding="utf-8"))
-    assert len(cases) == 34
+    assert len(cases) == 79
     for case in cases:
         with pytest.raises(LarkError, match=r".+"):
-            nrql_ast_parser.parse(case["query"], start="query_nrql")
+            nrql_ast_parser.parse(case["query"], start=case.get("entrypoint", "query_nrql"))
 
 
 @pytest.mark.parametrize("call", ["earliestn(duration, 5)", "latestn(duration, 5)"])
