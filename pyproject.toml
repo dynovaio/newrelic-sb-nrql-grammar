@@ -150,6 +150,7 @@ if ! command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
   export PATH JB_ALLOW_NODEENV=yes
 fi
 HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html
+uv run python scripts/unfreeze_badges.py _build/html
 """
 
 [tool.poe.tasks."docs:start"]
