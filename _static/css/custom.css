@@ -1,13 +1,8 @@
 /* stylelint-disable no-descending-specificity */
-/*
- * This file adds custom CSS to improve the footer layout. It is not required
- * for use of landing-pages
- */
 html,
 body {
     width: 100%;
     overflow-x: clip;
-    /* scroll-padding: -60px !important;*/
 }
 
 body {
@@ -15,7 +10,6 @@ body {
     min-height: 100vh;
 }
 
-/* Make main take up all available space between header and footer */
 main {
     flex-grow: 1;
     flex-shrink: 0;
@@ -28,9 +22,6 @@ main {
 }
 
 .article.content {
-    /* Override 100vh from myst-theme:styles/typography.css so content div
-    * doesn't push the footer offscreen.
-    */
     min-height: 0vh;
     flex-grow: 1;
     flex-shrink: 0;
@@ -38,11 +29,11 @@ main {
 }
 
 .myst-primary-sidebar-footer {
-    padding-bottom: 40px ! important;
+    padding-bottom: 40px !important;
 }
 
 .myst-outline {
-    height: calc(100vh - 146px) ! important;
+    height: calc(100vh - 146px) !important;
 }
 
 .footer {
@@ -93,56 +84,6 @@ main {
         background: linear-gradient(135deg, rgba(88, 252, 154, 1) 0%, rgba(0, 71, 255, 1) 30%, rgba(113, 47, 255, 1) 50%, rgba(255, 255, 255, 1) 65%, rgba(113, 47, 255, 1) 75%, rgba(88, 252, 154, 1) 100%) !important;
         color: #ffffff !important;
     }
-}
-
-.sb-image-header-wrapper {
-    position: relative;
-    margin: 0 auto !important;
-
-    & img {
-        display: block;
-        margin: 0 auto !important;
-    }
-}
-
-.sb-image-header-wrapper::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 5%, rgba(255, 255, 255, 0) 95%, rgba(255, 255, 255, 1) 100%);
-    z-index: 1;
-    pointer-events: none;
-    opacity: 1;
-    transition-property: opacity;
-    transition-duration: 0.5s;
-    transition-timing-function: cubic-bezier(.4, 0, .2, 1);
-}
-
-.sb-image-header-wrapper::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, rgba(28, 25, 23, 1) 0%, rgba(28, 25, 23, 0) 1%, rgba(28, 25, 23, 0) 99%, rgba(28, 25, 23, 1) 100%);
-    z-index: 1;
-    opacity: 0;
-    pointer-events: none;
-    transition-property: opacity;
-    transition-duration: 0.5s;
-    transition-timing-function: cubic-bezier(.4, 0, .2, 1);
-}
-
-.dark .sb-image-header-wrapper::before {
-    opacity: 0;
-}
-
-.dark .sb-image-header-wrapper::after {
-    opacity: 1;
 }
 
 .myst-outline-item a {
