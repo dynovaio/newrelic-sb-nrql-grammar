@@ -14,7 +14,7 @@ specification as a dual CST/AST grammar.
 | Entrypoint | Purpose |
 | --- | --- |
 | `start` | Optional query (`query_nrql?`) for empty/comment inputs |
-| `query_nrql` | Complete NRQL statement (`SHOW`, `DELETE`, or `SELECT`/`FROM`) |
+| `query_nrql` | Complete NRQL query (`SHOW`, `DELETE`, or `SELECT`/`FROM`) |
 | `macro_expression` | Body of an organization-level NRQL Macro definition |
 | `evaluable` | Isolated expression (filters, predicates, arithmetic/boolean) |
 
@@ -71,7 +71,7 @@ without duplicating rules.
 | Entrypoint | Purpose |
 | --- | --- |
 | `start` | Complete script or workbook (`script_nrql`) |
-| `script_nrql` | Zero or more `query_nrql` statements separated by `;` / `###` |
+| `script_nrql` | Zero or more `query_nrql` separated by `;` or `###` |
 
 Empty files and comment-only files are accepted. Juxtaposed queries without `;`
 or `###` between them are explicitly rejected.

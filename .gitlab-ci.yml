@@ -264,7 +264,8 @@ release:tag:
     - git add pyproject.toml uv.lock src/newrelic_sb_nrql_grammar/__init__.py CHANGELOG.md
     - 'git commit -m "chore(release): v${VERSION}"'
     - git tag "v${VERSION}"
-    - git push origin "$CI_COMMIT_BRANCH" --tags
+    - git push origin "$CI_COMMIT_BRANCH"
+    - git push origin "v${VERSION}"
     - git fetch origin develop
     - git checkout -B develop origin/develop
     - git merge --ff-only "$CI_COMMIT_BRANCH" || git merge --no-edit "$CI_COMMIT_BRANCH"
@@ -302,6 +303,13 @@ release:gitlab:
 pages:
   stage: release
   image: python:3.14
+  needs:
+    - job: publish:dev:gitlab
+      optional: true
+    - job: publish:prd:gitlab
+      optional: true
+    - job: publish:prd:pypi
+      optional: true
   variables:
     GIT_DEPTH: 0
     HOST: "127.0.0.1"
@@ -361,10 +369,12 @@ pages:
           if [ -d "extracted_artifacts/public/${TAG}" ]; then
             mkdir -p "public/${TAG}"
             rsync -a --delete "extracted_artifacts/public/${TAG}/" "public/${TAG}/" >/dev/null
+            uv run python scripts/unfreeze_badges.py --pin-tag "${TAG}" "public/${TAG}"
           fi
           if [ "${TAG}" = "${LATEST_TAG}" ] && [ "${CI_COMMIT_TAG:-}" != "${LATEST_TAG}" ] && [ -d "extracted_artifacts/public/stable" ]; then
             mkdir -p "public/stable"
             rsync -a --delete "extracted_artifacts/public/stable/" "public/stable/" >/dev/null
+            uv run python scripts/unfreeze_badges.py --pin-tag "${LATEST_TAG}" "public/stable"
           fi
           rm -rf extracted_artifacts
         fi
@@ -377,6 +387,7 @@ pages:
         cp _site/site.yml.bak _site/site.yml
         sed -i "s/{{VERSION_PLACEHOLDER}}/${version_label}/g" _site/site.yml
         export BASE_URL="/open-source/newrelic-sb-nrql-grammar/${target_dir}"
+        export DOCS_TAG="${CI_COMMIT_TAG:-}"
         rm -rf _build
         uv run poe docs:build
         mkdir -p "public/${target_dir}"
